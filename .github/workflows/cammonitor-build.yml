@@ -1,0 +1,41 @@
+name: CamMonitor Remote APK
+on:
+  push:
+    branches: [cammonitor-remote-build]
+  workflow_dispatch:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Download original CamMonitor
+        run: |
+          git clone https://github.com/samlu/CamMonitor.git upstream
+          cd upstream
+          git checkout c00fb8163e76c34d4c050de003ad97dd017ec080
+      - name: Apply TURN patch
+        run: python3 scripts/patch.py upstream
+      - name: Setup compileSdk
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+      - name: Build installable debug APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CamMonitor-Remote-APK
+          path: upstream/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
