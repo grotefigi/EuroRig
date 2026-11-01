@@ -79,4 +79,15 @@ for f,v in updates.items(): f.write_text(v,encoding="utf8")
 for dest,src in extra.items():
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_bytes(src.read_bytes())
+# Use a separate application ID so this test app installs next to stock CamMonitor.
+build_file=ROOT/"app/build.gradle.kts"
+build_text=build_file.read_text(encoding="utf8")
+old='applicationId = "com.a0soft.gphone.camonitor"'
+if build_text.count(old)!=1: raise RuntimeError("Unexpected applicationId")
+build_file.write_text(build_text.replace(old,'applicationId = "com.a0soft.gphone.camonitor.remote"',1),encoding="utf8")
+strings_file=ROOT/"app/src/main/res/values/strings.xml"
+strings_text=strings_file.read_text(encoding="utf8")
+strings_text=strings_text.replace('<string name="app_name">CamMonitor</string>',
+                                  '<string name="app_name">CamMonitor Remote</string>',1)
+strings_file.write_text(strings_text,encoding="utf8")
 print("CamMonitor Remote patch applied")
