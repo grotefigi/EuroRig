@@ -52,6 +52,8 @@ final class Store {
     static volatile boolean originChosen, destinationChosen, originFromGps;
     static final ExecutorService worker=Executors.newSingleThreadExecutor();
     static final ExecutorService mapWorker=Executors.newSingleThreadExecutor();
+    /** Atomic navigation snapshot store for cross-thread observers (MainActivity, NavigationService, RoadMapView). */
+    static final NavigationSessionStore session = new NavigationSessionStore();
     static volatile boolean navigating;
     static volatile boolean simulating;
     static volatile boolean installing;
@@ -62,7 +64,9 @@ final class Store {
         // A route audited under an authorization that has since been revoked or replaced must not
         // start guiding: the driver withdrew the permission the audit relied on.
         if(route.authorisationStale(authorisationRevision(),privateAccessPermission)){guidanceRefused="Authorization changed; recalculate the route";return false;}
-        travelled=0;progressRoute=route;remaining=route.metres;navigating=true;arrived=false;return true;
+        travelled=0;progressRoute=route;remaining=route.metres;navigating=true;arrived=false;
+        syncSession();
+        return true;
     }
     /**
      * Current declaration identity, or 0 when the driver has none <em>or it has expired</em>.
@@ -98,6 +102,7 @@ final class Store {
                 Runnable stopper=guidanceStopper;
                 if(stopper!=null)stopper.run();
             }
+            syncSession();
         }
     }
     /**
@@ -113,6 +118,7 @@ final class Store {
             Runnable stopper=guidanceStopper;
             if(stopper!=null)stopper.run();
         }
+        syncSession();
     }
     static volatile boolean arrived;
     /** Driver-declared entrance for the current destination; null until they declare one. */
@@ -224,6 +230,29 @@ final class Store {
     private static void refuseProfile(String reason){
         route=null;routeChoices=java.util.Collections.emptyList();progressRoute=null;guidanceRefused=reason;
         if(navigating){navigating=false;Runnable stopper=guidanceStopper;if(stopper!=null)stopper.run();}
+        syncSession();
+    }
+    /** Publishes process state as an atomic NavigationState snapshot for cross-thread observers. */
+    private static void syncSession(){ session.update(previous -> snapshot()); }
+    private static NavigationState snapshot(){
+        Router.Route active=navigating?progressRoute:null;
+        double remainingMetres=navigating?Math.max(0,remaining):(route==null?0:route.metres);
+        NavigationState.Confidence confidence=simulating?NavigationState.Confidence.APPROXIMATE
+            :navigating&&Double.isFinite(lat)&&Double.isFinite(lon)?NavigationState.Confidence.LIVE_GPS
+            :NavigationState.Confidence.IDLE;
+        String warning=navigating?restrictionWarning():"";
+        return NavigationState.builder()
+            .position(lat,lon)
+            .bearing(bearing)
+            .speedKmh(speed)
+            .route(active)
+            .remainingMetres(remainingMetres)
+            .etaEpochMillis(route==null?0:System.currentTimeMillis()+(long)(route.seconds*1000))
+            .country(route==null||route.countries.isEmpty()?"":route.countries.get(0))
+            .guidance(navigating?guidance:(route==null?"":arrivalText()))
+            .warnings(warning.isEmpty()?java.util.Collections.emptyList():java.util.List.of(warning))
+            .confidence(confidence)
+            .build();
     }
     static void saveTruck(Context c,Truck t) {
         truck=t;truckNeedsReview=false;route=null;
@@ -233,5 +262,6 @@ final class Store {
             .putString("permitted",Double.toString(t.permittedWeight))
             .putBoolean("hazmat",t.hazmat).putBoolean("tolls",t.avoidTolls).putBoolean("ferries",t.avoidFerries)
             .putBoolean("unpaved",t.avoidUnpaved).putInt("axles",t.axles).putString("top_speed",Double.toString(t.topSpeed)).putInt("hazardous_load",t.hazardousLoad).putInt("tunnel_code",t.tunnelCode).apply();
+        syncSession();
     }
 }
