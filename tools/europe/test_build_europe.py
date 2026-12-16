@@ -334,7 +334,7 @@ CREATE TABLE metadata (key TEXT, value TEXT);
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "sources"
             src.mkdir()
-            (src / "water-polygons-split-3857.zip").write_bytes(b"x")
+            (src / "water_polygons.parquet").write_bytes(b"x")
             with mock.patch("build_europe.locate_java", return_value="java"), \
                  mock.patch("build_europe.run_cmd") as run:
                 planetiler_build("/tmp/a.osm.pbf", "/tmp/a.pmtiles", "/tmp/planetiler.jar",
@@ -343,8 +343,8 @@ CREATE TABLE metadata (key TEXT, value TEXT);
             self.assertIn("--maxzoom=14", cmd)
             self.assertIn("--nodemap-type=array", cmd)
             self.assertIn(f"--download-dir={src}", cmd)
-            self.assertIn(str(src / "water-polygons-split-3857.zip"), cmd,
-                          "existing static source files must be passed via their specific planetiler flags")
+            self.assertIn(str(src / "water_polygons.parquet"), cmd,
+                          "existing static parquet source files must be passed via their specific planetiler flags")
 
 
 if __name__ == "__main__":
