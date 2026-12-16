@@ -224,7 +224,7 @@ def find_planetiler_jar():
 
 
 def run_cmd(cmd, env=None):
-    print(f"[run] {' '.join(cmd)}")
+    print(f"[run] {' '.join(cmd)}", flush=True)
     result = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if result.returncode != 0:
         print(result.stdout)
@@ -234,9 +234,10 @@ def run_cmd(cmd, env=None):
 
 
 def download_pbf(url, dest):
+    dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
-        print(f"[skip] {dest} already downloaded")
+        print(f"[skip] {dest} already downloaded", flush=True)
         return
     part = dest.with_suffix(dest.suffix + ".part")
     print(f"[download] {url} -> {dest}")
@@ -271,7 +272,7 @@ def build_search(pbf, out_db, country_code, bbox, build_id, base_only=False):
     out_db.parent.mkdir(parents=True, exist_ok=True)
     cmd = [locate_eurorig_pack(), "build-search", "--in", str(pbf), "--out", str(out_db),
            "--country", country_code,
-           "--bbox", f"{bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}",
+           f"--bbox={bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}",
            "--build-id", build_id]
     if base_only:
         cmd.append("--base-only")
@@ -362,7 +363,7 @@ def pack_region(rid, rdef, sliced_dir, dist_dir, build_id, pmtiles_path):
     run_cmd([locate_eurorig_pack(), "pack", "--kind", "region", "--id", rid,
              "--name", rdef["name"], "--build-id", build_id,
              "--osm-timestamp", date.today().isoformat(),
-             "--bbox", bbox_str,
+             f"--bbox={bbox_str}",
              "--routing-tar", str(region_dir / "routing_tiles.tar"),
              "--tiles-list", str(region_dir / "tiles_list.json"),
              "--map-pmtiles", str(pmtiles_path),
@@ -378,7 +379,7 @@ def pack_europe_base(sliced_dir, dist_dir, build_id, union_bbox_values, pmtiles_
     run_cmd([locate_eurorig_pack(), "pack", "--kind", "base", "--id", "europe-base",
              "--name", "Europe Base", "--build-id", build_id,
              "--osm-timestamp", date.today().isoformat(),
-             "--bbox", bbox_str,
+             f"--bbox={bbox_str}",
              "--routing-tar", str(base_dir / "routing_tiles.tar"),
              "--tiles-list", str(base_dir / "tiles_list.json"),
              "--map-pmtiles", str(pmtiles_path),
@@ -566,7 +567,7 @@ def main():
     for rid in regions:
         url = url_by_region[rid]
         if url not in dest_by_url:
-            dest_by_url[url] = resolve_pbf_dest(rid, work, args.pbf_cache)
+            dest_by_url[url] = Path(resolve_pbf_dest(rid, work, args.pbf_cache))
     for url, dest in dest_by_url.items():
         download_pbf(url, dest)
     unique_pbf_paths = [str(d) for d in dest_by_url.values()]
