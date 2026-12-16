@@ -5,10 +5,12 @@ use std::path::PathBuf;
 mod schema;
 mod restrictions;
 mod search;
+mod slice;
+mod package;
 
 #[derive(Parser)]
 #[command(name = "eurorig-pack")]
-#[command(about = "EuroRig Pack v3 tooling: PBF restriction scanner and region validator")]
+#[command(about = "EuroRig Pack v3 tooling: PBF restriction scanner, region validator, tile slicer and packager")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -57,6 +59,63 @@ enum Commands {
         category: Option<String>,
         #[arg(long, default_value_t = 20)]
         limit: usize,
+    },
+    /// Slice a coherent Valhalla tile directory into europe-base + regional packs
+    SliceTiles {
+        #[arg(long = "tile-dir")]
+        tile_dir: PathBuf,
+        #[arg(long)]
+        regions: PathBuf,
+        #[arg(long = "out-dir")]
+        out_dir: PathBuf,
+        #[arg(long = "build-id")]
+        build_id: String,
+        #[arg(long, value_delimiter = ',')]
+        only: Option<Vec<String>>,
+        #[arg(long = "buffer-deg", default_value_t = 0.25)]
+        buffer_deg: f64,
+    },
+    /// Package a .eurorig3 ZIP with manifest and SHA-256 hashes
+    Pack {
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long = "build-id")]
+        build_id: String,
+        #[arg(long = "osm-timestamp")]
+        osm_timestamp: String,
+        #[arg(long, value_delimiter = ',')]
+        bbox: Vec<f64>,
+        #[arg(long = "routing-tar")]
+        routing_tar: PathBuf,
+        #[arg(long = "tiles-list")]
+        tiles_list: PathBuf,
+        #[arg(long = "map-pmtiles")]
+        map_pmtiles: PathBuf,
+        #[arg(long = "search-db")]
+        search_db: PathBuf,
+        #[arg(long = "way-rules")]
+        way_rules: Option<PathBuf>,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Generate catalog_v3.json from packaged .eurorig3 archives
+    MakeCatalog {
+        #[arg(long = "build-id")]
+        build_id: String,
+        #[arg(long = "base-url")]
+        base_url: String,
+        #[arg(long)]
+        base: PathBuf,
+        #[arg(long = "regions-dir")]
+        regions_dir: PathBuf,
+        #[arg(long = "regions-config")]
+        regions_config: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -112,6 +171,65 @@ fn main() -> Result<()> {
                     println!("  [{}] {} (lat={}, lon={}) - {}", h.category, h.label, h.lat, h.lon, h.name);
                 }
             }
+        },
+        Commands::SliceTiles { tile_dir, regions, out_dir, build_id, only, buffer_deg } => {
+            let config = schema::load_regions(&regions)?;
+            let report = slice::slice_valhalla_tiles(
+                &tile_dir,
+                &config,
+                &out_dir,
+                &build_id,
+                only.as_deref(),
+                buffer_deg,
+            )?;
+
+            println!("Tile slicing complete:");
+            println!("  Europe-base tiles: {}", report.base_tiles);
+            for r in &report.region_results {
+                println!("  Region '{}': {} tiles", r.id, r.tile_count);
+            }
+            if !report.skipped_regions.is_empty() {
+                println!("  Skipped regions (no matching tiles): {}", report.skipped_regions.join(", "));
+            }
+        },
+        Commands::Pack { kind, id, name, build_id, osm_timestamp, bbox, routing_tar, tiles_list, map_pmtiles, search_db, way_rules, out } => {
+            if bbox.len() != 4 {
+                bail!("--bbox must have exactly 4 values: south,west,north,east");
+            }
+            let summary = package::pack_eurorig3(package::PackArgs {
+                pack_kind: kind,
+                id,
+                name,
+                build_id,
+                osm_timestamp,
+                bbox: [bbox[0], bbox[1], bbox[2], bbox[3]],
+                routing_tar,
+                tiles_list,
+                map_pmtiles,
+                search_db,
+                way_rules,
+                out_path: out,
+            })?;
+
+            println!("Pack complete:");
+            println!("  Output: {}", summary.output_path.display());
+            println!("  Size: {} bytes", summary.size_bytes);
+            println!("  SHA-256: {}", summary.sha256);
+        },
+        Commands::MakeCatalog { build_id, base_url, base, regions_dir, regions_config, out } => {
+            let config = schema::load_regions(&regions_config)?;
+
+            let mut region_packs: Vec<PathBuf> = Vec::new();
+            for entry in std::fs::read_dir(&regions_dir)? {
+                let path = entry?.path();
+                if path.extension().map(|e| e == "eurorig3").unwrap_or(false) {
+                    region_packs.push(path);
+                }
+            }
+            region_packs.sort();
+
+            package::make_catalog_v3(&build_id, &base_url, &base, &region_packs, &config, &out)?;
+            println!("Catalog written: {}", out.display());
         },
     }
 

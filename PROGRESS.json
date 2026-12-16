@@ -74,7 +74,7 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 357b080)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092345_T1.4_fts5_geocoder.json"
     },
     {
@@ -86,9 +86,9 @@
         "T1.3",
         "T1.4"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092623_T1.5_rust_slicer_packager.json"
     },
     {
       "id": "T2.1",

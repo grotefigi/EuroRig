@@ -1,7 +1,7 @@
 {
   "lane": "codex",
-  "updated_at": "2026-10-27T13:19:15.977932+00:00",
-  "current": "Claude handover: seven packages accepted with prerequisites; C1/C2/C4/D5/D6/E1 have passing technical evidence but remain partial until dependencies close. E2 has local checks and remains partial. Resume B4, the earliest open safety package, subject to the 40-minute no-progress rule.",
+  "updated_at": "2026-12-16T09:31:34.950026+00:00",
+  "current": "T1.5 complete: rust eurorig-pack now slices coherent Valhalla tile dirs into europe-base (L0) + regional L1/L2 packs with 0.25deg border buffer, packages deterministic .eurorig3 ZIPs with SHA-256 manifests, and emits catalog_v3.json. cargo test tools/eurorig-pack: 15/15 pass incl. Bucharest tile-grid round-trip, RO-HU shared-border overlap slicing, and pack+catalog end-to-end with build_id/HTTPS rejection controls.",
   "items": {
     "A1": {
       "status": "complete",
@@ -190,14 +190,6 @@
     }
   },
   "history": [
-    {
-      "at": "2026-10-26T16:54:20.145951+02:00",
-      "item": null,
-      "status": null,
-      "summary": "C2 full Romania catalog package installed, routed, rolled back and reselected on dedicated API36 emulator. G1 install -r preserved vehicle-profile settings, endpoints and all 12 map files by SHA-256. Saved-default endpoint restart probe safely refused a private-road destination; endpoint-specific restart routing remains open. C3/C4/D6/E1/E5/F1-F5/G1/G2/G4 evidence and open gates are recorded in analysis/private/c2-g4-current/ and .unlazy/c2-g4-current/GATES.md; E1 14.49m refusal remains explicit; F2/F4 blocked.",
-      "evidence": null,
-      "blocker": null
-    },
     {
       "at": "2026-10-26T16:55:23.759494+02:00",
       "item": null,
@@ -588,6 +580,14 @@
       "status": null,
       "summary": "Handover reconciled package acceptance with prerequisites; retained technical evidence without counting partial packages.",
       "evidence": "docs/HANDOVER-CLAUDE-2026-10-27.md",
+      "blocker": null
+    },
+    {
+      "at": "2026-12-16T09:31:34.950026+00:00",
+      "item": null,
+      "status": null,
+      "summary": "T1.5 complete: rust eurorig-pack now slices coherent Valhalla tile dirs into europe-base (L0) + regional L1/L2 packs with 0.25deg border buffer, packages deterministic .eurorig3 ZIPs with SHA-256 manifests, and emits catalog_v3.json. cargo test tools/eurorig-pack: 15/15 pass incl. Bucharest tile-grid round-trip, RO-HU shared-border overlap slicing, and pack+catalog end-to-end with build_id/HTTPS rejection controls.",
+      "evidence": null,
       "blocker": null
     }
   ]
