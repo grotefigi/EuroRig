@@ -1,0 +1,54 @@
+{
+  "name": "phase4-cab-ready-navigation",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T4.1",
+      "spec": "tasks/T4.1_state_architecture.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T4.1: add immutable NavigationState and thread-safe NavigationSessionStore",
+      "max_turns": 40,
+      "run_budget": 1200
+    },
+    {
+      "id": "T4.2",
+      "spec": "tasks/T4.2_3d_camera_and_tunnel_dead_reckoning.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T4.2: add 3D heading-up navigation camera and tunnel-only dead-reckoning",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T4.3",
+      "spec": "tasks/T4.3_heading_aware_map_matching.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T4.3: add heading-aware CorridorMatcher and calm reroute cooldown in NavigationService",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T4.4",
+      "spec": "tasks/T4.4_cab_hud_and_eu_localization.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T4.4: add CabHudState and 7-language European cab localization (EN/RO/DE/FR/PL/ES/IT)",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T4.5",
+      "spec": "tasks/T4.5_ec561_driving_time_and_driver_overrides.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T4.5: add EC 561/2006 DrivingTimeTracker, break parking planner and local restriction overrides",
+      "max_turns": 45,
+      "run_budget": 1200
+    }
+  ]
+}
