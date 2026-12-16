@@ -10,8 +10,10 @@ import org.eurorig.routing.DrivingTimeTracker;
 import org.eurorig.routing.EuropeTruckRules;
 import org.eurorig.routing.Graph;
 import org.eurorig.routing.LocalRestrictionOverrides;
+import org.eurorig.routing.MultiRegionStyleComposer;
 import org.eurorig.routing.NavigationCamera3D;
 import org.eurorig.routing.RegionTileIndex;
+import org.eurorig.routing.Router;
 import org.eurorig.routing.SearchQuery;
 import org.eurorig.routing.Truck;
 import org.json.JSONArray;
@@ -53,6 +55,68 @@ final class AllEuropeV3Checks {
         testCabHudDrivingTimeAndLocalOverridesOnDevice(context);
         summary.append("cab HUD snapshot, EC 561 driving-time state machine, 3D camera math, corridor matching and local override persistence round-trip");
         return summary.toString();
+    }
+
+    /**
+     * Installs real .eurorig3 packs from packDir (europe-base first, then all other .eurorig3),
+     * verifies Android C++ Valhalla cross-border truck routing (Bucharest -> Budapest),
+     * live multi-country FTS4 search across all installed search.sqlite DBs, and multi-region PMTiles
+     * style composition. Leaves the packs installed so MainActivity launches directly with live maps.
+     */
+    static String runRealPacks(Context context, File packDir) throws Exception {
+        require(packDir.isDirectory(), "Pack dir missing: " + packDir.getAbsolutePath());
+        File[] raw = packDir.listFiles((d, n) -> n.endsWith(".eurorig3"));
+        require(raw != null && raw.length >= 2, "Expected at least europe-base + 1 country .eurorig3 in " + packDir);
+        List<File> ordered = new ArrayList<>(Arrays.asList(raw));
+        ordered.sort((a, b) -> {
+            boolean ab = a.getName().startsWith("europe-base");
+            boolean bb = b.getName().startsWith("europe-base");
+            if (ab != bb) return ab ? -1 : 1;
+            return a.getName().compareTo(b.getName());
+        });
+
+        File realV3 = new File(context.getFilesDir(), "v3");
+        if (realV3.exists()) deleteRecursively(realV3);
+        RegionStore store = new RegionStore(context);
+        List<String> installedIds = new ArrayList<>();
+        for (File pack : ordered) {
+            try (java.io.InputStream in = new java.io.FileInputStream(pack)) {
+                RegionTileIndex.InstalledPack ip = store.installPack(in);
+                installedIds.add(ip.id + "(" + ip.tiles.size() + "t)");
+            }
+        }
+        require(store.isReadyForRouting(), "RegionStore must be ready for routing after installing " + installedIds);
+
+        // 1. Live Android C++ Valhalla cross-border 40t truck route: Bucharest -> Budapest
+        Router.Route route;
+        try (NativeRouter router = new NativeRouter(context, store)) {
+            route = router.route(44.4268, 26.1027, 47.4979, 19.0402, Truck.standard());
+        }
+        require(route != null && route.nativeGeometry(), "Live Android Valhalla must return native route geometry");
+        double routeKm = route.metres / 1000.0;
+        require(routeKm > 600.0 && routeKm < 1200.0, "Bucharest->Budapest truck route distance out of bounds: " + routeKm + " km");
+        require(route.seconds > 18000 && route.seconds < 60000, "Bucharest->Budapest truck ETA out of bounds: " + route.seconds + " s");
+
+        // 2. Live multi-country FTS4 search against real OSM places
+        List<SearchQuery.Hit> roHits;
+        List<SearchQuery.Hit> huHits;
+        try (FederatedSearch search = new FederatedSearch(store.installedSearchDbs())) {
+            roHits = search.search("Bucuresti", null, 44.43, 26.10, 5);
+            huHits = search.search("Budapest", null, 47.50, 19.04, 5);
+        }
+        require(!roHits.isEmpty(), "Live FTS4 search for 'Bucuresti' must return hits");
+        require(!huHits.isEmpty(), "Live FTS4 search for 'Budapest' must return hits");
+
+        // 3. Multi-region PMTiles style composition
+        List<MultiRegionStyleComposer.PackSource> pmtiles = MultiRegionMapSources.packSources(store);
+        require(pmtiles.size() == ordered.size(), "Expected " + ordered.size() + " PMTiles sources, got " + pmtiles.size());
+
+        // Refresh Store singleton so MainActivity opens directly onto the live maps.
+        Store.reloadV3(context);
+        return String.format(java.util.Locale.ROOT,
+                "installed=%s; live Android C++ Valhalla Bucharest->Budapest=%.1f km (%.2fh, %d nodes); FTS4 hits RO=%s HU=%s; pmtiles=%d",
+                installedIds, routeKm, route.seconds / 3600.0, route.graph.nodes.length,
+                roHits.get(0).displayTitle(), huHits.get(0).displayTitle(), pmtiles.size());
     }
 
     // ------------------------------------------------------------------
