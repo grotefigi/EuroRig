@@ -87,10 +87,12 @@ final class AllEuropeV3Checks {
         }
         require(store.isReadyForRouting(), "RegionStore must be ready for routing after installing " + installedIds);
 
-        // 1. Live Android C++ Valhalla cross-border 40t truck route: Bucharest -> Budapest
+        // 1. Live Android C++ Valhalla cross-border 40t/4.0m truck route:
+        //    Bucharest A1 freight exit (44.4420, 25.9650) -> Budapest M0 VGP Park Aerozone (47.4133, 19.3145)
+        //    audited end-to-end against every installed regional way_rules.sqlite sidecar!
         Router.Route route;
         try (NativeRouter router = new NativeRouter(context, store)) {
-            route = router.route(44.4268, 26.1027, 47.4979, 19.0402, Truck.standard());
+            route = router.route(44.4420, 25.9650, 47.4133, 19.3145, Truck.standard());
         }
         require(route != null && route.nativeGeometry(), "Live Android Valhalla must return native route geometry");
         double routeKm = route.metres / 1000.0;

@@ -265,7 +265,8 @@ final class NativeRouter implements AutoCloseable {
                         throw new IllegalStateException("No verified truck route found. The routing engine could not calculate a usable alternative.");
                     JSONObject trace=new JSONObject().put("encoded_polyline",leg.getString("shape")).put("shape_format","polyline6").put("shape_match","edge_walk").put("costing","truck")
                         .put("costing_options",traceCosting(query))
-                        .put("filters",new JSONObject().put("action","include").put("attributes",new JSONArray().put("edge.way_id")));
+                        .put("filters",new JSONObject().put("action","include").put("attributes",new JSONArray()
+                            .put("edge.way_id").put("edge.begin_shape_index").put("edge.end_shape_index").put("edge.length").put("shape")));
                     JSONArray traced=traceLegs(response.getJSONObject("trip").getJSONArray("legs"),trace,null);
                     HashSet<Long> ways=new HashSet<>();for(int i=0;i<traced.length();i++)ways.add(traced.getJSONObject(i).getLong("way_id"));
                     Map<Long,ContinentalRoutingPolicy.SidecarRule> rules=sidecar.rulesFor(ways);
