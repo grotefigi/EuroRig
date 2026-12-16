@@ -3,6 +3,8 @@ package org.eurorig.app;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -13,11 +15,12 @@ import org.eurorig.routing.DrivingTimeTracker;
 /**
  * Glanceable cab HUD strip for active guidance or anytime preview: current speed against the
  * legal HGV limit (red on overspeed), country badge plus toll-system pill, the EC 561/2006
- * continuous-driving countdown with break urgency colours, active country ban warnings, and
- * one-tap controls for the 3D/2D camera and marking a local restriction.
+ * continuous-driving countdown with break urgency colours, active country ban warnings, the live
+ * active-truck profile chip, and one-tap controls for the 3D/2D camera and marking a local
+ * restriction. Cells are weighted so the strip spans the full landscape width with no dead gap.
  */
 final class CabHudView extends LinearLayout {
-    private final TextView speedValue, limitValue, countryBadge, tollPill, breakTimer, breakDetail, banWarning;
+    private final TextView speedValue, limitValue, countryBadge, tollPill, breakTimer, breakDetail, banWarning, truckChip;
     private final Button cameraToggle, markButton;
     Runnable onToggleCamera, onMarkRestriction;
 
@@ -25,32 +28,34 @@ final class CabHudView extends LinearLayout {
         super(context);
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(12), dp(6), dp(12), dp(6));
-        setBackgroundColor(0xff101418); // high-contrast dark strip, readable day and night
+        setPadding(dp(10), dp(8), dp(10), dp(8));
+        setBackgroundColor(0xE8101418); // translucent dark cab pill, readable over the map day and night
 
-        addView(cell(vertical(), speedValue = value("", 17, 0xffffffff), limitValue = value("", 11, 0xffb8c0c8)), cellParams());
-        addDivider();
-        countryBadge = pill("[]", 0xff2e7d32, 0xffffffff);
+        speedValue = value("", 24, 0xffffffff);
+        limitValue = pill("", 0xff37474f, 0xffffd54f, 18);
+        countryBadge = pill("[ ]", 0xff2e7d32, 0xffffffff, 14);
         countryBadge.setVisibility(GONE);
-        addView(countryBadge, pillParams());
-        tollPill = pill("", 0xff37474f, 0xffeceff1);
+        tollPill = pill("", 0xff455a64, 0xffeceff1, 13);
         tollPill.setVisibility(GONE);
         tollPill.setMaxLines(1);
-        addView(tollPill, pillParams());
-        addDivider();
-        LinearLayout timerCell = vertical();
-        breakTimer = value("", 15, 0xff8bc34a);
-        breakDetail = value("", 10, 0xffb8c0c8);
-        timerCell.addView(breakTimer);
-        timerCell.addView(breakDetail);
-        addView(timerCell, cellParams());
-        banWarning = value("", 12, 0xffff5252);
+        breakTimer = value("", 16, 0xff8bc34a);
+        breakDetail = value("", 12, 0xffb8c0c8);
+        banWarning = value("", 14, 0xffff5252);
         banWarning.setMaxLines(1);
-        banWarning.setGravity(Gravity.CENTER_VERTICAL);
         banWarning.setVisibility(GONE);
-        LinearLayout.LayoutParams banParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        truckChip = value("", 14, 0xff90a4ae);
+
+        addView(weightedCell(1.3f, speedValue, limitValue));
+        addDivider();
+        addView(weightedCell(0.7f, countryBadge, tollPill));
+        addDivider();
+        addView(weightedCell(1.1f, breakTimer, breakDetail));
+        addDivider();
+        addView(weightedCell(0.9f, truckChip));
+        LinearLayout.LayoutParams banParams = new LinearLayout.LayoutParams(0, -2, 1.2f);
         banParams.leftMargin = dp(8);
         banParams.rightMargin = dp(8);
+        banWarning.setGravity(Gravity.CENTER_VERTICAL);
         addView(banWarning, banParams);
 
         cameraToggle = actionButton("3D", () -> { if (onToggleCamera != null) onToggleCamera.run(); });
@@ -59,15 +64,19 @@ final class CabHudView extends LinearLayout {
         addView(markButton, buttonParams());
     }
 
-    private LinearLayout cell(LinearLayout content, TextView... children) {
-        for (TextView child : children) content.addView(child);
-        return content;
-    }
-
-    private LinearLayout vertical() {
+    /** One weighted cell so every metric shares the full width evenly, content centred inside. */
+    private LinearLayout weightedCell(float weight, TextView... children) {
         LinearLayout column = new LinearLayout(getContext());
         column.setOrientation(VERTICAL);
         column.setGravity(Gravity.CENTER);
+        for (TextView child : children) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.gravity = Gravity.CENTER;
+            column.addView(child, params);
+        }
+        LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(0, -2, weight);
+        cellParams.leftMargin = dp(6);
+        cellParams.rightMargin = dp(6);
         return column;
     }
 
@@ -81,58 +90,50 @@ final class CabHudView extends LinearLayout {
         return view;
     }
 
-    private TextView pill(String text, int background, int color) {
-        TextView view = value(text, 12, color);
+    private TextView pill(String text, int background, int color, float size) {
+        TextView view = value(text, size, color);
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(background);
-        shape.setCornerRadius(dp(10));
+        shape.setCornerRadius(dp(12));
         view.setBackground(shape);
-        view.setPadding(dp(8), dp(3), dp(8), dp(3));
+        view.setPadding(dp(8), dp(4), dp(8), dp(4));
         return view;
     }
 
     private Button actionButton(String label, Runnable action) {
         Button button = new Button(getContext());
         button.setText(label);
-        button.setTextSize(12);
+        button.setTextSize(13);
         button.setAllCaps(false);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setTextColor(0xffffffff);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xff455a64);
-        shape.setCornerRadius(dp(10));
-        button.setBackground(shape);
-        button.setMinHeight(dp(40));
+        shape.setColor(0xff37474f);
+        shape.setCornerRadius(dp(12));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape, null));
+        button.setMinHeight(dp(48));
         button.setOnClickListener(v -> action.run());
         return button;
     }
 
-    private LinearLayout.LayoutParams cellParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.leftMargin = dp(6);
-        params.rightMargin = dp(6);
-        return params;
-    }
-
-    private LinearLayout.LayoutParams pillParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.leftMargin = dp(4);
-        return params;
-    }
-
     private LinearLayout.LayoutParams buttonParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(96), dp(40));
-        params.leftMargin = dp(6);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(48));
+        params.leftMargin = dp(8);
         return params;
     }
 
     private void addDivider() {
         android.view.View line = new android.view.View(getContext());
         line.setBackgroundColor(0xff37474f);
-        addView(line, new LinearLayout.LayoutParams(dp(1), dp(28)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(1), dp(40));
+        params.leftMargin = dp(6);
+        params.rightMargin = dp(6);
+        addView(line, params);
     }
 
     /** Refresh every HUD element from the latest routing snapshot and EC 561 state. */
     void update(CabHudState.Snapshot snapshot, DrivingTimeTracker.Urgency urgency, long remainingContinuousSec, boolean is3D) {
+        truckChip.setText(CabHudState.truckSummary(Store.truck));
         if (snapshot == null) {
             speedValue.setText("—");
             speedValue.setTextColor(0xffffffff);

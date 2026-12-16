@@ -3,6 +3,7 @@ package org.eurorig.routing;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Pure-Java cab HUD presentation engine: maneuver guidance, speed vs legal truck limits, active bans and border notices. */
 public final class CabHudState {
@@ -76,6 +77,16 @@ public final class CabHudState {
         return new Snapshot(primaryManeuver, roadShield, exitNumber, towardCity, distanceToManeuverMetres,
                 currentSpeedKmh, effectiveSpeedLimit, overspeedWarning, countryCode, tollSystem,
                 activeBanWarning, nextBorderNotice, hints, remainingMetres, remainingSeconds);
+    }
+
+    /** One-line active-truck summary for the cab HUD chip: weight, height and emission class. */
+    public static String truckSummary(Truck truck) {
+        if (truck == null) return "";
+        String weight = truck.weight == Math.floor(truck.weight)
+                ? String.valueOf((int) truck.weight)
+                : String.format(Locale.ROOT, "%.1f", truck.weight);
+        String euro = truck.euroClass == Truck.EURO_UNKNOWN ? "Euro ?" : "Euro " + truck.euroClass;
+        return weight + "t · " + String.format(Locale.ROOT, "%.1fm", truck.height) + " · " + euro;
     }
 
     /** Clean cab-readable distance: "250 m", "1.4 km", "42 km". */

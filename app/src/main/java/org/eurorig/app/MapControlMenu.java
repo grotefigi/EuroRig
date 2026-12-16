@@ -29,8 +29,12 @@ final class MapControlMenu extends LinearLayout {
     private android.graphics.drawable.Drawable ripple(int accent){return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x22000000),new ColorDrawable(Color.TRANSPARENT),null);}
     private Button cell(String text,String description,int accent,Runnable action){
         Button button=new Button(getContext());button.setAllCaps(false);button.setText(text);button.setTextSize(21);button.setTypeface(null,Typeface.BOLD);button.setTextColor(accent);button.setContentDescription(description);
-        button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(0,0,0,0);button.setBackground(ripple(accent));
-        expanded.addView(button,new LayoutParams(dp(56),dp(56)));
+        button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(0,0,0,0);
+        // Rounded translucent chip with ripple feedback: crisp contrast on the dark panel, glove-friendly.
+        GradientDrawable base=new GradientDrawable();base.setColor((accent&0xffffff)|0x14000000);base.setCornerRadius(dp(12));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x33000000),base,null));
+        LinearLayout.LayoutParams params=new LayoutParams(dp(56),dp(56));params.topMargin=dp(6);params.bottomMargin=dp(6);
+        expanded.addView(button,params);
         button.setOnClickListener(v->{action.run();arm();});
         return button;
     }

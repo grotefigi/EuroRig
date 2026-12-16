@@ -14,6 +14,7 @@ import org.eurorig.routing.Truck;
 import org.eurorig.routing.MapCamera;
 import org.eurorig.routing.MultiRegionStyleComposer;
 import org.eurorig.routing.Router;
+import org.eurorig.routing.SearchQuery;
 import org.eurorig.routing.RouteSection;
 import org.eurorig.routing.NavigationCamera3D;
 import org.eurorig.routing.NavigationData;
@@ -24,8 +25,10 @@ import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.LineLayer;
 import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.FeatureCollection;
@@ -63,6 +66,10 @@ final class RoadMapView extends FrameLayout {
     private boolean paintedArrival;
     private double savedBearing,baseSouth=90,baseNorth=-90,baseWest=180,baseEast=-180,basePixels;
     private DisplayDatabase baseDatabase;
+    /** Cache state for Pack v3 offline labels from FederatedSearch, so panning or installing a new country refreshes them cleanly. */
+    private double labelSouth=90,labelNorth=-90,labelWest=180,labelEast=-180;
+    private double labelZoom=-1;
+    private FederatedSearch labelSearchSource;
     private Graph baseGraph;
     private int[] padding={0,0,0,0};
     private float[] viewport;
@@ -546,14 +553,53 @@ final class RoadMapView extends FrameLayout {
         double south=bounds.getLatSouth(),north=bounds.getLatNorth(),west=bounds.getLonWest(),east=bounds.getLonEast();
         if(!Double.isFinite(south)||south>=north||west>=east)return;
         double pixels=256*Math.pow(2,map.getCameraPosition().zoom)/360;
-        if(baseDatabase==Store.display&&baseGraph==graph&&pixels/basePixels>.7&&pixels/basePixels<1.4&&south>=baseSouth&&north<=baseNorth&&west>=baseWest&&east<=baseEast)return;
+        final double zoomAtSchedule=map.getCameraPosition().zoom;
+        boolean dbCacheHit=baseDatabase==Store.display&&baseGraph==graph&&pixels/basePixels>.7&&pixels/basePixels<1.4&&south>=baseSouth&&north<=baseNorth&&west>=baseWest&&east<=baseEast;
+        final FederatedSearch search=Store.federatedSearch;
+        // Pack v3 has no DisplayDatabase labels: the federated cache must stay fresh on every pan or install.
+        boolean labelCacheHit=search!=null&&labelSearchSource==search&&Math.abs(labelZoom-zoomAtSchedule)<0.5&&south>=labelSouth&&north<=labelNorth&&west>=labelWest&&east<=labelEast;
+        if(dbCacheHit&&labelCacheHit)return;
         double dy=(north-south)*.2,dx=(east-west)*.2;final double s=Math.max(-85,south-dy),n=Math.min(85,north+dy),w=Math.max(-180,west-dx),e=Math.min(180,east+dx);final DisplayDatabase db=Store.display;final Graph source=graph;final int token=++baseGeneration;baseLoading=true;
         baseWorker.execute(()->{try{if(disposed||token!=baseGeneration)return;boolean detailed=sharedTiles!=null&&sharedTiles.covers((s+n)/2,(w+e)/2);Graph visible=db!=null?(detailed?db.cartographicLabels(s,w,n,e,pixels):db.visible(s,w,n,e,pixels)):source;if(disposed||token!=baseGeneration)return;List<Feature>[] collections=new List[]{new ArrayList<>(),new ArrayList<>(),new ArrayList<>()};ArrayList<Graph.Node> names=new ArrayList<>();java.util.HashSet<String> seenNames=new java.util.HashSet<>();List<Point> shape=new ArrayList<>();long lastWay=Long.MIN_VALUE;int lastEnd=-1,lastKind=0;
             for(Graph.Edge edge:visible.edges){if(!org.eurorig.routing.TruckMap.visible(edge.kind,java.util.Collections.emptyMap())&&db==null)continue;Graph.Node a=visible.nodes[edge.from],b=visible.nodes[edge.to];int kind=edge.kind.contains("motorway")||edge.kind.contains("trunk")?0:edge.kind.contains("primary")||edge.kind.contains("secondary")?1:2;if(edge.way!=lastWay||edge.from!=lastEnd||kind!=lastKind){if(shape.size()>1)collections[lastKind].add(Feature.fromGeometry(LineString.fromLngLats(shape)));shape=new ArrayList<>();shape.add(Point.fromLngLat(a.lon,a.lat));}shape.add(Point.fromLngLat(b.lon,b.lat));lastWay=edge.way;lastEnd=edge.to;lastKind=kind;}
             if(shape.size()>1)collections[lastKind].add(Feature.fromGeometry(LineString.fromLngLats(shape)));
             for(Graph.Node node:visible.nodes)if(names.size()<100&&!node.label.isEmpty()&&!node.label.startsWith("!")&&seenNames.add(node.label))names.add(node);
-            post(()->{if(disposed||token!=baseGeneration)return;baseLoading=false;if(db!=Store.display){refreshBase();return;}baseDatabase=db;baseGraph=source;baseSouth=s;baseNorth=n;baseWest=w;baseEast=e;basePixels=pixels;for(int i=0;i<3;i++)applyBaseLayer("local-roads-"+i,collections[i],i,!detailed);if(labels!=null)labels.update(names);refreshBase();});
+            // Offline city/town labels from every installed search.sqlite database, off the UI thread.
+            ArrayList<Graph.Node> federatedNames=new ArrayList<>();
+            if(db==null&&search!=null){
+                try{for(SearchQuery.Hit hit:search.visiblePlaces(s,w,n,e,zoomAtSchedule,48)){String title=hit.label.isEmpty()?hit.name:hit.label;if(!title.isEmpty())federatedNames.add(new Graph.Node(hit.lat,hit.lon,title));}}
+                catch(RuntimeException failed){android.util.Log.w("EuroRigMap","Viewport places query failed",failed);}
+            }
+            // Live truck POI overlay at street scales, color-coded by category on the GPU.
+            List<Feature> poiFeatures=new ArrayList<>();
+            if(zoomAtSchedule>=8.5&&search!=null){
+                try{for(SearchQuery.Hit hit:search.visibleTruckPois(s,w,n,e,100)){Feature f=Feature.fromGeometry(Point.fromLngLat(hit.lon,hit.lat));f.addStringProperty("category",hit.category);poiFeatures.add(f);}}
+                catch(RuntimeException failed){android.util.Log.w("EuroRigMap","Viewport truck POI query failed",failed);}
+            }
+            final FeatureCollection poiCollection=FeatureCollection.fromFeatures(poiFeatures.toArray(new Feature[0]));
+            final ArrayList<Graph.Node> labelNodes=federatedNames;
+            post(()->{if(disposed||token!=baseGeneration)return;baseLoading=false;if(db!=Store.display){refreshBase();return;}baseDatabase=db;baseGraph=source;baseSouth=s;baseNorth=n;baseWest=w;baseEast=e;basePixels=pixels;for(int i=0;i<3;i++)applyBaseLayer("local-roads-"+i,collections[i],i,!detailed);if(labels!=null){if(db==null&&search!=null){labels.update(labelNodes);labelSearchSource=search;labelZoom=zoomAtSchedule;labelSouth=s;labelNorth=n;labelWest=w;labelEast=e;}else labels.update(names);}applyLiveTruckPois(poiCollection);refreshBase();});
         }catch(RuntimeException failure){post(()->{if(!disposed&&token==baseGeneration){baseLoading=false;baseGraph=null;android.util.Log.w("EuroRigMap","Local map query failed",failure);}});}});
+    }
+    /** Color-coded live truck POI circles from the installed search.sqlite databases. */
+    private void applyLiveTruckPois(FeatureCollection collection){
+        if(style==null)return;
+        GeoJsonSource source=style.getSourceAs("eurorig-live-truck-pois");
+        if(source!=null){source.setGeoJson(collection);return;}
+        style.addSource(new GeoJsonSource("eurorig-live-truck-pois",collection));
+        CircleLayer layer=new CircleLayer("eurorig-live-truck-pois-layer","eurorig-live-truck-pois").withProperties(
+            PropertyFactory.circleColor(Expression.match(Expression.get("category"),
+                Expression.literal("truck_parking"),Expression.literal("#2E7D32"),
+                Expression.literal("truck_fuel"),Expression.literal("#1565C0"),
+                Expression.literal("rest_area"),Expression.literal("#6A1B9A"),
+                Expression.literal("weighbridge"),Expression.literal("#EF6C00"),
+                Expression.literal("border_crossing"),Expression.literal("#C62828"),
+                Expression.literal("ferry_terminal"),Expression.literal("#00838F"),
+                Expression.literal("#757575"))),
+            PropertyFactory.circleRadius(7f),
+            PropertyFactory.circleStrokeWidth(2f),
+            PropertyFactory.circleStrokeColor("#FFFFFF"));
+        style.addLayer(layer);
     }
     private void applyBaseLayer(String id,List<Feature> features,int kind,boolean visible){if(style==null)return;FeatureCollection data=FeatureCollection.fromFeatures(features.toArray(new Feature[0]));GeoJsonSource source=style.getSourceAs(id);if(source!=null){source.setGeoJson(data);style.getLayer(id+"-line").setProperties(PropertyFactory.visibility(visible?org.maplibre.android.style.layers.Property.VISIBLE:org.maplibre.android.style.layers.Property.NONE));return;}style.addSource(new GeoJsonSource(id,data));LineLayer layer=new LineLayer(id+"-line",id).withProperties(PropertyFactory.visibility(visible?org.maplibre.android.style.layers.Property.VISIBLE:org.maplibre.android.style.layers.Property.NONE),PropertyFactory.lineColor((night?(kind==0?"#D28751":kind==1?"#C7A672":"#817A70"):(kind==0?"#c39b65":kind==1?"#d3bb91":"#fffaf1"))),PropertyFactory.lineWidth(kind==0?5f:kind==1?3.5f:2f),PropertyFactory.lineCap(org.maplibre.android.style.layers.Property.LINE_CAP_ROUND),PropertyFactory.lineJoin(org.maplibre.android.style.layers.Property.LINE_JOIN_ROUND));if(style.getLayer("route-casing-line")!=null)style.addLayerBelow(layer,"route-casing-line");else style.addLayer(layer);}
 }

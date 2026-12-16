@@ -93,6 +93,18 @@ public class CabHudStateTest {
         assertEquals(8100.0, s.remainingSeconds, 0.001);
     }
 
+    @Test public void truckSummaryFormatsWeightHeightAndEuroClass() {
+        Truck standard = new Truck(4.0, 2.55, 16.5, 40, 11.5, false, false, true, true,
+                5, 80, 0, 0, 40, Truck.VehicleType.TRACTOR_SEMITRAILER, Truck.EURO_6, 1);
+        assertEquals("40t · 4.0m · Euro 6", CabHudState.truckSummary(standard));
+
+        Truck fractional = new Truck(3.85, 2.55, 16.5, 39.5, 11.5, false, false, true, true,
+                5, 80, 0, 0, 40, Truck.VehicleType.TRACTOR_SEMITRAILER, Truck.EURO_UNKNOWN, 1);
+        assertEquals("39.5t · 3.9m · Euro ?", CabHudState.truckSummary(fractional));
+
+        assertEquals("", CabHudState.truckSummary(null));
+    }
+
     @Test public void nullLaneHintsBecomeEmptyList() {
         CabHudState.Snapshot s = CabHudState.build("Continue", "", "", "",
                 100, 70, 80, "FR", null, EuropeTruckRules.RoadClass.MOTORWAY,

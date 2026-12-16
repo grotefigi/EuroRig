@@ -147,6 +147,66 @@ public final class FederatedSearch implements AutoCloseable {
         return result;
     }
 
+    /**
+     * Offline city/town labels for the visible map viewport, queried from every installed region's
+     * `places` table. Category depth follows zoom: major cities at continental scales, towns and
+     * villages plus truck infrastructure once the driver is street-level. Each database is queried
+     * independently; one corrupt pack never breaks the whole overlay.
+     */
+    public List<SearchQuery.Hit> visiblePlaces(double south, double west, double north, double east, double zoom, int limit) {
+        String categories;
+        if (zoom < 7.5) categories = "'city'";
+        else if (zoom < 10.5) categories = "'city','town'";
+        else categories = "'city','town','village','truck_parking','rest_area','truck_fuel','weighbridge','border_crossing'";
+        String rankFilter = zoom < 7.5 ? " AND p.rank >= 90" : "";
+        int perDb = Math.max(1, limit);
+        List<SearchQuery.Hit> all = new ArrayList<>();
+        for (SQLiteDatabase database : databases) {
+            try (Cursor cursor = database.rawQuery(
+                    "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags"
+                    + " FROM places p WHERE category IN (" + categories + ")" + rankFilter
+                    + " AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY p.rank DESC LIMIT ?",
+                    new String[]{String.valueOf(south), String.valueOf(north), String.valueOf(west), String.valueOf(east), String.valueOf(perDb)})) {
+                while (cursor.moveToNext()) {
+                    all.add(new SearchQuery.Hit(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                            cursor.getString(3), cursor.getString(4), cursor.getDouble(5), cursor.getDouble(6),
+                            cursor.getInt(7), 0.0, cursor.getString(8)));
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Viewport places query failed on one database: " + e.getMessage());
+            }
+        }
+        return SearchQuery.mergeAndRank(all, (south + north) / 2, (west + east) / 2, limit);
+    }
+
+    /**
+     * Truck infrastructure inside the visible map viewport: parking, fuel, rest areas, weighbridges,
+     * border crossings and ferry terminals. Ordered by rank DESC and capped to `limit`.
+     */
+    public List<SearchQuery.Hit> visibleTruckPois(double south, double west, double north, double east, int limit) {
+        if (databases.isEmpty() || limit <= 0) return new ArrayList<>();
+        String categories = "'truck_parking','rest_area','truck_fuel','weighbridge','border_crossing','ferry_terminal'";
+        List<SearchQuery.Hit> all = new ArrayList<>();
+        for (SQLiteDatabase database : databases) {
+            try (Cursor cursor = database.rawQuery(
+                    "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags"
+                    + " FROM places p WHERE category IN (" + categories + ")"
+                    + " AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY p.rank DESC LIMIT ?",
+                    new String[]{String.valueOf(south), String.valueOf(north), String.valueOf(west), String.valueOf(east), String.valueOf(limit)})) {
+                while (cursor.moveToNext()) {
+                    all.add(new SearchQuery.Hit(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                            cursor.getString(3), cursor.getString(4), cursor.getDouble(5), cursor.getDouble(6),
+                            cursor.getInt(7), 0.0, cursor.getString(8)));
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Viewport truck POI query failed on one database: " + e.getMessage());
+            }
+        }
+        all.sort(Comparator.comparingInt((SearchQuery.Hit h) -> h.rank).reversed());
+        if (all.size() > limit) return new ArrayList<>(all.subList(0, limit));
+        return all;
+    }
+
     @Override public void close() {
         for (SQLiteDatabase database : databases) {
             try { database.close(); } catch (RuntimeException ignored) { }
