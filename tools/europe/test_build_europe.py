@@ -88,7 +88,7 @@ class TestValhallaConfigGeneration(unittest.TestCase):
             self.assertEqual(Path(config_path), Path(tmp) / "valhalla_config.json")
             config = json.loads(Path(config_path).read_text(encoding="utf-8"))
             mj = config["mjolnir"]
-            self.assertEqual(mj["tile_dir"], str(Path(tmp) / "tiles"))
+            self.assertEqual(mj["tile_dir"], str(Path(tmp) / "valhalla_tiles"))
             self.assertTrue(mj["admin"].endswith("admins.sqlite"))
             self.assertTrue(mj["timezone"].endswith("timezones.sqlite"))
             self.assertEqual(mj["concurrency"], 8)
@@ -184,6 +184,8 @@ class TestDryRunPlan(unittest.TestCase):
         self.assertTrue(base_search_steps, "europe-base build-search --base-only steps must exist")
         for s in base_search_steps:
             self.assertIn("--base-only", s["command"])
+            self.assertIn("--bbox -90,-180,90,180", s["command"],
+                          "europe-base search must use the global bbox [-90,-180,90,180]")
         self.assertIn("merge-base-search", names)
         pack_base = next(s for s in steps if s["name"] == "pack[europe-base]")
         self.assertIn("--kind base", pack_base["command"])
@@ -248,6 +250,101 @@ class TestUnionBbox(unittest.TestCase):
         from build_europe import load_regions, union_bbox
         cfg = load_regions()
         self.assertEqual(union_bbox(cfg, ["ro", "hu", "at"]), [43.6, 9.5, 49.05, 29.75])
+
+
+class TestLiveExecutionBugFixes(unittest.TestCase):
+    def test_valhalla_config_tile_dir_is_valhalla_tiles(self):
+        from build_europe import generate_valhalla_config
+        with tempfile.TemporaryDirectory() as tmp:
+            config = json.loads(Path(generate_valhalla_config(tmp, jobs=4)).read_text(encoding="utf-8"))
+            self.assertEqual(config["mjolnir"]["tile_dir"], str(Path(tmp) / "valhalla_tiles"),
+                             "Valhalla tile_dir must match main()/plan_build() tiledir = work/valhalla_tiles")
+
+    def test_europe_base_bbox_is_global_minus90(self):
+        from build_europe import plan_build
+        steps = plan_build(["ro", "hu", "at"], "/tmp/w", "2026-12-16",
+                            "https://packs.example.com", 4, False, False)
+        base_steps = [s for s in steps if s["name"].startswith("build-search-base[")]
+        self.assertTrue(base_steps, "europe-base build-search steps must exist")
+        for s in base_steps:
+            self.assertIn("--bbox -90,-180,90,180", s["command"])
+
+    def test_geofabrik_slugs_exact(self):
+        from build_europe import resolve_geofabrik_url
+        self.assertEqual(resolve_geofabrik_url("cz"),
+                         "https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("ba"),
+                         "https://download.geofabrik.de/europe/bosnia-herzegovina-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("mk"),
+                         "https://download.geofabrik.de/europe/macedonia-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("ie"),
+                         "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf")
+
+    def test_flat_pbf_cache_reuse_before_nested_fallback(self):
+        from build_europe import resolve_pbf_dest
+        with tempfile.TemporaryDirectory() as cache:
+            flat = Path(cache) / "romania-latest.osm.pbf"
+            flat.write_bytes(b"x")
+            self.assertEqual(resolve_pbf_dest("ro", "/tmp/work", pbf_cache=cache), str(flat),
+                             "flat cache file must be reused directly")
+        with tempfile.TemporaryDirectory() as cache:
+            self.assertEqual(resolve_pbf_dest("ro", "/tmp/work", pbf_cache=cache),
+                             str(Path(cache) / "europe" / "romania-latest.osm.pbf"),
+                             "missing flat file must fall back to nested Geofabrik layout")
+
+    def test_merge_base_search_dbs_user_version_and_all_rows(self):
+        import sqlite3
+        from build_europe import merge_base_search_dbs
+        schema = """
+CREATE TABLE places (name TEXT, label TEXT, category TEXT, country TEXT, lat REAL, lon REAL, rank INTEGER, tags TEXT);
+CREATE VIRTUAL TABLE places_fts USING fts5(name, content='places', content_rowid='rowid');
+CREATE TABLE metadata (key TEXT, value TEXT);
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            db0 = Path(tmp) / "db0.sqlite"
+            db1 = Path(tmp) / "db1.sqlite"
+            out = Path(tmp) / "merged.sqlite"
+            for db, rows in ((db0, [("Bucharest", "Bucuresti", "city", "RO", 44.43, 26.10, 1, "{}")]),
+                             (db1, [("Budapest", "Budapest", "city", "HU", 47.50, 19.04, 1, "{}")])):
+                conn = sqlite3.connect(str(db))
+                try:
+                    conn.executescript(schema)
+                    conn.executemany(
+                        "INSERT INTO places (name,label,category,country,lat,lon,rank,tags) VALUES (?,?,?,?,?,?,?,?)", rows)
+                    conn.execute("INSERT INTO metadata (key,value) VALUES ('build_id','2026-12-16')")
+                    conn.commit()
+                finally:
+                    conn.close()
+            merge_base_search_dbs([str(db0), str(db1)], out)
+            conn = sqlite3.connect(str(out))
+            try:
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3,
+                                 "merged DB must be at user_version 3 for Android FederatedSearch")
+                names = {r[0] for r in conn.execute("SELECT name FROM places").fetchall()}
+                self.assertIn("Bucharest", names, "places rows from db_paths[0] must be preserved")
+                self.assertIn("Budapest", names, "places rows from db_paths[1] must be preserved")
+                self.assertEqual(conn.execute("SELECT key,value FROM metadata").fetchall(),
+                                 [("build_id", "2026-12-16")],
+                                 "metadata from db_paths[0] must be copied")
+            finally:
+                conn.close()
+
+    def test_planetiler_build_offline_flags(self):
+        from build_europe import planetiler_build
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "sources"
+            src.mkdir()
+            (src / "water-polygons-split-3857.zip").write_bytes(b"x")
+            with mock.patch("build_europe.locate_java", return_value="java"), \
+                 mock.patch("build_europe.run_cmd") as run:
+                planetiler_build("/tmp/a.osm.pbf", "/tmp/a.pmtiles", "/tmp/planetiler.jar",
+                                 sources_dir=str(src))
+            cmd = " ".join(run.call_args[0][0])
+            self.assertIn("--maxzoom=14", cmd)
+            self.assertIn("--nodemap-type=array", cmd)
+            self.assertIn(f"--download-dir={src}", cmd)
+            self.assertIn(str(src / "water-polygons-split-3857.zip"), cmd,
+                          "existing static source files must be passed via their specific planetiler flags")
 
 
 if __name__ == "__main__":

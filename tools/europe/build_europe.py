@@ -48,7 +48,7 @@ GEOFRIABK_SLUGS = {
     "uk-south": "europe/united-kingdom",
     "md": "europe/moldova",
     "bg": "europe/bulgaria",
-    "cz": "europe/czechia",
+    "cz": "europe/czech-republic",
     "sk": "europe/slovakia",
     "nl": "europe/netherlands",
     "be": "europe/belgium",
@@ -60,14 +60,14 @@ GEOFRIABK_SLUGS = {
     "no": "europe/norway",
     "fi": "europe/finland",
     "pt": "europe/portugal",
-    "ie": "europe/ireland",
+    "ie": "europe/ireland-and-northern-ireland",
     "gr": "europe/greece",
     "hr": "europe/croatia",
     "si": "europe/slovenia",
     "rs": "europe/serbia",
-    "ba": "europe/bosnia-and-herzegovina",
+    "ba": "europe/bosnia-herzegovina",
     "me": "europe/montenegro",
-    "mk": "europe/north-macedonia",
+    "mk": "europe/macedonia",
     "al": "europe/albania",
     "xk": "europe/kosovo",
     "lt": "europe/lithuania",
@@ -120,6 +120,23 @@ def resolve_geofabrik_url(region_id, geofabrik_base=GEOFRIABK_BASE_URL):
     return f"{geofabrik_base.rstrip('/')}/{slug}-latest.osm.pbf"
 
 
+def resolve_pbf_dest(rid, work_dir, pbf_cache=None):
+    """Local PBF path for a region id.
+
+    With --pbf-cache, reuse an already-downloaded FLAT file
+    (<cache>/<slug-basename>-latest.osm.pbf) before falling back to the nested
+    Geofabrik layout (<cache>/europe/<slug>-latest.osm.pbf). Without a cache,
+    downloads land under <work_dir>/pbf/.
+    """
+    slug = GEOFRIABK_SLUGS[rid.strip().lower()]
+    if pbf_cache:
+        flat = Path(pbf_cache) / f"{slug.split('/')[-1]}-latest.osm.pbf"
+        if flat.exists():
+            return str(flat)
+        return str(Path(pbf_cache) / f"{slug}-latest.osm.pbf")
+    return str(Path(work_dir) / "pbf" / f"{slug}-latest.osm.pbf")
+
+
 def union_bbox(regions_cfg, region_ids):
     """Real union bbox [south, west, north, east] of the selected regions."""
     bboxes = [region_def(regions_cfg, rid)["bbox"] for rid in region_ids]
@@ -140,7 +157,7 @@ def generate_valhalla_config(work_dir, jobs):
     """
     config = json.loads(VALHALLA_DEFAULT_CONFIG.read_text(encoding="utf-8"))
     mj = config["mjolnir"]
-    mj["tile_dir"] = str(Path(work_dir) / "tiles")
+    mj["tile_dir"] = str(Path(work_dir) / "valhalla_tiles")
     mj["admin"] = str(Path(work_dir) / "admins.sqlite")
     mj["timezone"] = str(Path(work_dir) / "timezones.sqlite")
     mj["concurrency"] = jobs
@@ -269,12 +286,17 @@ def merge_base_search_dbs(db_paths, out_db):
     conn = sqlite3.connect(str(out_db))
     try:
         src = sqlite3.connect(f"file:{db_paths[0]}?mode=ro", uri=True)
+        # Recreate tables + indexes from db_paths[0]; exclude FTS5 shadow tables
+        # (places_fts_*) and internal sqlite_* objects so CREATE VIRTUAL TABLE
+        # stays clean.
         for (sql,) in src.execute(
-                "SELECT sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL").fetchall():
+                "SELECT sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL "
+                "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'places_fts_%'").fetchall():
             conn.execute(sql)
         conn.commit()
         src.close()
-        for db in db_paths[1:]:
+        # Copy places rows from ALL db_paths, including index 0.
+        for db in db_paths:
             att = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
             rows = att.execute(
                 "SELECT name, label, category, country, lat, lon, rank, tags FROM places").fetchall()
@@ -282,7 +304,22 @@ def merge_base_search_dbs(db_paths, out_db):
                 "INSERT OR IGNORE INTO places (name, label, category, country, lat, lon, rank, tags) VALUES (?,?,?,?,?,?,?,?)",
                 rows)
             att.close()
+        # Copy metadata from db_paths[0] (schema-identical across countries).
+        meta_src = sqlite3.connect(f"file:{db_paths[0]}?mode=ro", uri=True)
+        try:
+            has_meta = meta_src.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata'").fetchone()
+            if has_meta:
+                cols = [d[0] for d in meta_src.execute("SELECT * FROM metadata LIMIT 0").description]
+                rows = meta_src.execute(f"SELECT {', '.join(cols)} FROM metadata").fetchall()
+                placeholders = ",".join("?" for _ in cols)
+                conn.executemany(
+                    f"INSERT OR IGNORE INTO metadata ({', '.join(cols)}) VALUES ({placeholders})", rows)
+        finally:
+            meta_src.close()
         conn.execute("INSERT INTO places_fts(places_fts) VALUES('rebuild')")
+        # Android FederatedSearch only accepts merged search DBs at user_version 3.
+        conn.execute("PRAGMA user_version = 3;")
         conn.commit()
     finally:
         conn.close()
@@ -293,10 +330,21 @@ def scan_rules(pbf, out_db, build_id):
              "--build-id", build_id])
 
 
-def planetiler_build(pbf, out_pmtiles, jar_path):
+def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None):
     java = locate_java()
-    run_cmd([java, "-Xmx8g", "-jar", str(jar_path),
-             f"--osm-path={pbf}", f"--output={out_pmtiles}", "--force"])
+    cmd = [java, "-Xmx8g", "-jar", str(jar_path),
+           f"--osm-path={pbf}", f"--output={out_pmtiles}", "--force",
+           "--maxzoom=14", "--nodemap-type=array"]
+    if sources_dir:
+        sd = Path(sources_dir)
+        cmd.append(f"--download-dir={sd}")
+        for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
+                            ("natural_earth_vector.sqlite.zip", "--natural_earth_path"),
+                            ("lake_centerline.shp.zip", "--lake_centerlines_path")):
+            candidate = sd / fname
+            if candidate.is_file():
+                cmd.append(f"{flag}={candidate}")
+    run_cmd(cmd)
 
 
 def write_stub_pmtiles(path):
@@ -360,7 +408,7 @@ def verify_cross_border_route(config_file, start, end, truck):
     return actor.route(request)
 
 
-def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles, all_europe=False):
+def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles, all_europe=False, pbf_cache=None, sources_dir=None):
     """Return the exact ordered step list for this build (no execution)."""
     steps = []
     steps.append({
@@ -378,8 +426,7 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
         url = resolve_geofabrik_url(rid)
         url_by_region[rid] = url
         if url not in dest_by_url:
-            slug = GEOFRIABK_SLUGS[rid.strip().lower()]
-            dest_by_url[url] = str(Path(work_dir) / "pbf" / f"{slug}-latest.osm.pbf")
+            dest_by_url[url] = resolve_pbf_dest(rid, work_dir, pbf_cache)
 
     for url, dest in dest_by_url.items():
         steps.append({"name": f"download-pbf[{Path(dest).stem}]", "url": url, "dest": dest})
@@ -412,7 +459,7 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
     for url, dest in dest_by_url.items():
         steps.append({
             "name": f"build-search-base[{Path(dest).stem}]",
-            "command": f"eurorig-pack build-search --in {dest} --out {base_search_dir / (Path(dest).stem + '.sqlite')} --country EU --bbox 90,-180,90,180 --base-only --build-id {build_id}",
+            "command": f"eurorig-pack build-search --in {dest} --out {base_search_dir / (Path(dest).stem + '.sqlite')} --country EU --bbox -90,-180,90,180 --base-only --build-id {build_id}",
         })
     steps.append({
         "name": "merge-base-search",
@@ -430,9 +477,17 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
             try:
                 java = locate_java()
                 jar = find_planetiler_jar()
-                cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force"
+                cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array"
+                if sources_dir:
+                    cmd += f" --download-dir={sources_dir}"
+                    for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
+                                         ("natural_earth_vector.sqlite.zip", "--natural_earth_path"),
+                                         ("lake_centerline.shp.zip", "--lake_centerlines_path")):
+                        p = Path(sources_dir) / fname
+                        if p.exists():
+                            cmd += f" {flag}={p}"
             except FileNotFoundError as exc:
-                cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force ({exc})"
+                cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array ({exc})"
             steps.append({"name": f"planetiler[{Path(dest).stem}]", "command": cmd})
 
     for rid in regions:
@@ -468,6 +523,7 @@ def main():
     parser.add_argument("--base-url", required=True, help="HTTPS base URL for catalog publication (NOT the Geofabrik source)")
     parser.add_argument("--jobs", type=int, default=4, help="parallel jobs for Rust/Valhalla steps")
     parser.add_argument("--planetiler-jar", default=None, help="path to planetiler.jar (required unless --skip-planetiler)")
+    parser.add_argument("--planetiler-sources-dir", default=None, help="directory with pre-downloaded Planetiler static sources for fully offline builds")
     parser.add_argument("--skip-planetiler", action="store_true", help="skip Planetiler JAR execution")
     parser.add_argument("--test-stub-pmtiles", action="store_true", help="write minimal stub .pmtiles (offline CI only)")
     parser.add_argument("--dry-run", action="store_true", help="print the exact step plan without executing")
@@ -488,7 +544,8 @@ def main():
 
     steps = plan_build(regions, args.work, args.build_id, args.base_url,
                         args.jobs, args.skip_planetiler, args.test_stub_pmtiles,
-                        all_europe=args.all_europe)
+                        all_europe=args.all_europe, pbf_cache=args.pbf_cache,
+                        sources_dir=args.planetiler_sources_dir)
 
     if args.dry_run:
         print(json.dumps({"build_id": args.build_id, "regions": regions, "steps": steps}, indent=2))
@@ -509,8 +566,7 @@ def main():
     for rid in regions:
         url = url_by_region[rid]
         if url not in dest_by_url:
-            slug = GEOFRIABK_SLUGS[rid.strip().lower()]
-            dest_by_url[url] = (Path(args.pbf_cache) / f"{slug}-latest.osm.pbf") if args.pbf_cache else (work / "pbf" / f"{slug}-latest.osm.pbf")
+            dest_by_url[url] = resolve_pbf_dest(rid, work, args.pbf_cache)
     for url, dest in dest_by_url.items():
         download_pbf(url, dest)
     unique_pbf_paths = [str(d) for d in dest_by_url.values()]
@@ -523,7 +579,7 @@ def main():
     base_dbs = []
     for url, dest in dest_by_url.items():
         db = base_search_dir / f"{dest.stem}.sqlite"
-        build_search(dest, db, "EU", [90.0, -180.0, 90.0, 180.0], args.build_id, base_only=True)
+        build_search(dest, db, "EU", [-90.0, -180.0, 90.0, 180.0], args.build_id, base_only=True)
         base_dbs.append(str(db))
     merged_base_db = sliced / "europe-base" / "search.sqlite"
     merge_base_search_dbs(base_dbs, merged_base_db)
@@ -538,7 +594,7 @@ def main():
             write_stub_pmtiles(out)
         else:
             jar = Path(args.planetiler_jar) if args.planetiler_jar else Path(find_planetiler_jar())
-            planetiler_build(str(dest), str(out), str(jar))
+            planetiler_build(str(dest), str(out), str(jar), sources_dir=args.planetiler_sources_dir)
         pmtiles_by_url[url] = out
 
     for rid in regions:

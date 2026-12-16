@@ -63,8 +63,8 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done (commit ea935c4)",
-      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-102446_T1.5b_fix_build_europe.json"
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-105203_T1.5c_build_europe_live_fixes.json"
     },
     {
       "id": "T1.4",
@@ -298,7 +298,7 @@
         "T5.3"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 158b72c)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-104926_T5.4b_pack_v3_parity_and_fixes.json"
     }
   ]
