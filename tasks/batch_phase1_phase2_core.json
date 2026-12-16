@@ -1,0 +1,54 @@
+{
+  "name": "phase1-finish-and-phase2-core",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T1.3",
+      "spec": "tasks/T1.3_planetiler_and_corridor_builder.md",
+      "skills": "eurorig-worker,ponytail,caveman,rust-eurorig-geo",
+      "verify": "powershell -NoProfile -Command \"$env:PATH = $env:USERPROFILE + '\\.cargo\\bin;' + $env:PATH; cargo test --manifest-path tools/eurorig-pack/Cargo.toml; if ($LASTEXITCODE -ne 0) { exit 1 }; python -m unittest discover -s tools/europe -p 'test_*.py' -v\"",
+      "commit_message": "T1.3: fix eurorig-pack warnings, add Planetiler truck profile and build_europe.py pipeline",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T3.1",
+      "spec": "tasks/T3.1_europe_country_rules.md",
+      "skills": "eurorig-worker,ponytail,caveman",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test')\"",
+      "commit_message": "T3.1: add data-driven Europe country truck rules engine and assets",
+      "max_turns": 40,
+      "run_budget": 1200
+    },
+    {
+      "id": "T2.1",
+      "spec": "tasks/T2.1_multi_region_store.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T2.1: add multi-region Pack v3 RegionTileIndex and shared Valhalla tile_dir RegionStore",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T2.2",
+      "spec": "tasks/T2.2_maplibre_pmtiles_multi_archive.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T2.2: upgrade MapLibre to native pmtiles:// with multi-region sources and GPU truck filter",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T2.4",
+      "spec": "tasks/T2.4_federated_fts5_search.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T2.4: add multi-country federated FTS5 search engine and truck POI proximity lookup",
+      "max_turns": 45,
+      "run_budget": 1200
+    }
+  ]
+}

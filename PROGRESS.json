@@ -87,7 +87,7 @@
         "T1.4"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 4db3c48)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092623_T1.5_rust_slicer_packager.json"
     },
     {
