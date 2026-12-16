@@ -60,6 +60,50 @@ public class TruckRestrictionFilterTest {
     }
 
     @Test
+    public void truckPoiFilterListsSortedCategories() {
+        java.util.Set<String> categories = new java.util.LinkedHashSet<>(java.util.Arrays.asList("parking", "fuel"));
+        assertEquals("[\"any\",[\"==\",[\"get\",\"category\"],\"fuel\"],[\"==\",[\"get\",\"category\"],\"parking\"]]",
+                TruckRestrictionFilter.truckPoiFilterJson(categories));
+    }
+
+    @Test
+    public void truckPoiFilterForEmptyOrNullSetMatchesNothing() {
+        assertEquals("[\"==\",[\"get\",\"category\"],\"__none__\"]", TruckRestrictionFilter.truckPoiFilterJson(java.util.Collections.emptySet()));
+        assertEquals("[\"==\",[\"get\",\"category\"],\"__none__\"]", TruckRestrictionFilter.truckPoiFilterJson(null));
+    }
+
+    @Test
+    public void truckPoiFilterEscapesQuotesInCategories() {
+        String json = TruckRestrictionFilter.truckPoiFilterJson(java.util.Set.of("we\"ird"));
+        assertTrue(json.contains("[\"==\",[\"get\",\"category\"],\"we\\\"ird\"]"));
+    }
+
+    @Test
+    public void tunnelCodesTwoThroughFiveAllBoundAdrTunnel() {
+        for (int code = 2; code <= 5; code++) {
+            Truck truck = new Truck(4, 2.55, 16.5, 40, 11.5, false, false, true, true, 5, 80, 0, code);
+            String json = TruckRestrictionFilter.blockedFilterJson(truck);
+            assertTrue(json.contains("[\">=\",[\"coalesce\",[\"get\",\"adr_tunnel\"],0],2]"));
+            assertTrue(json.contains("[\"<=\",[\"get\",\"adr_tunnel\"]," + code + "]"));
+        }
+    }
+
+    @Test
+    public void hazmatOffTruckHasNoHazmatClause() {
+        Truck plain = new Truck(4, 2.55, 16.5, 40, 11.5, false, false, true, true);
+        assertFalse(TruckRestrictionFilter.blockedFilterJson(plain).contains("hazmat"));
+    }
+
+    @Test
+    public void numericLimitsUseStrictLessThanAtExactBoundary() {
+        Truck truck = new Truck(4.2, 2.6, 17.0, 40.0, 12.0, false, false, true, true);
+        String json = TruckRestrictionFilter.blockedFilterJson(truck);
+        assertTrue(json.contains("[\"<\",[\"get\",\"maxweight\"],40.0]"));
+        assertFalse(json.contains("[\"<=\",[\"get\",\"maxweight\"]"));
+        assertTrue(json.contains("[\"<\",[\"get\",\"maxheight\"],4.2]"));
+    }
+
+    @Test
     public void pmtilesUriNormalizesSeparatorsAndLeadingSlash() {
         assertEquals("pmtiles://file:///data/user/0/org.eurorig.app/files/v3/packs/europe-base/map.pmtiles",
                 TruckRestrictionFilter.pmtilesUri("/data/user/0/org.eurorig.app/files/v3/packs/europe-base/map.pmtiles"));

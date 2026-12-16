@@ -120,9 +120,9 @@
         "T1.3",
         "T2.2"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095654_T2.3_gpu_truck_style_layers.json"
     },
     {
       "id": "T2.4",
@@ -145,7 +145,7 @@
         "T2.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit a4414c5)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095240_T2.5_scalable_continental_router.json"
     },
     {
