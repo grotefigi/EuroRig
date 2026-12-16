@@ -102,12 +102,16 @@ final class AllEuropeV3Checks {
             require(refused, "Uninstalling europe-base while RO/HU regions are installed must be refused");
 
             // 5. SHA-256 mismatch refusal with transactional safety: nothing installed is disturbed.
-            byte[] corruptTar = tarWithTile(borderTile, tilePayload);
-            corruptTar[0] ^= (byte) 0xFF; // flip one header byte so the manifest checksum cannot match
+            byte[] validTar = tarWithTile(borderTile, tilePayload);
+            JSONObject badSha = new JSONObject()
+                    .put("routing_tiles.tar", "0000000000000000000000000000000000000000000000000000000000000000")
+                    .put("map.pmtiles", sha256Hex(fakePmtiles()))
+                    .put("search.sqlite", sha256Hex(fakeSqlite()));
             refused = false;
             try {
                 store.installPack(new ByteArrayInputStream(buildEurorig3(
-                        "ro-upgrade", "region", buildId, List.of(borderTile), corruptTar, fakePmtiles(), fakeSqlite())));
+                        "ro-upgrade", "region", buildId, List.of(borderTile), validTar, fakePmtiles(), fakeSqlite(),
+                        new JSONObject().put("sha256", badSha))));
             } catch (IOException e) {
                 refused = true;
                 require(e.getMessage().contains("Checksum mismatch"), "Failure must be the manifest SHA-256 check, got: " + e.getMessage());
@@ -515,11 +519,11 @@ final class AllEuropeV3Checks {
         writeOctal(header, 116, 8, 0);      // gid
         writeOctal(header, 124, 12, payload.length); // size
         writeOctal(header, 136, 12, System.currentTimeMillis() / 1000); // mtime
+        header[156] = '0'; // typeflag: regular file (must be set before computing header checksum)
         for (int i = 148; i < 156; i++) header[i] = ' '; // checksum field placeholder
         int sum = 0;
         for (int i = 0; i < 512; i++) sum += (i >= 148 && i < 156) ? 32 : header[i] & 255;
         writeOctal(header, 148, 8, sum);
-        header[156] = '0'; // typeflag: regular file
         out.write(header);
         out.write(payload);
         int pad = (512 - payload.length % 512) % 512;

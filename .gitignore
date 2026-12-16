@@ -21,3 +21,5 @@ work/
 .orchestrator/
 graphify-out/
 tools/eurorig-pack/target/
+
+data/
