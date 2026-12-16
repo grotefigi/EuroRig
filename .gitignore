@@ -20,3 +20,4 @@ work/
 /docs/a1-audit-inputs/
 .orchestrator/
 graphify-out/
+tools/eurorig-pack/target/

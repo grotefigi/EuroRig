@@ -41,7 +41,7 @@
       "title": "Pack v3 Specification & Schema",
       "deps": [],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit b6e7f4d)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-091752_T1.1_pack_v3_schema.json"
     },
     {
@@ -51,9 +51,9 @@
       "deps": [
         "T1.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092018_T1.2_pbf_preprocessor.json"
     },
     {
       "id": "T1.3",
