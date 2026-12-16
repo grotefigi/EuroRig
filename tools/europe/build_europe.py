@@ -355,14 +355,14 @@ def scan_rules(pbf, out_db, build_id):
              "--build-id", build_id])
 
 
-def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None, java_path=None):
+def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None, java_path=None, maxzoom=14):
     java = locate_java(java_path)
     out_p = Path(out_pmtiles)
     tmpdir = out_p.parent / "tmp"
     tmpdir.mkdir(parents=True, exist_ok=True)
     cmd = [java, "-Xmx8g", "-jar", str(jar_path),
            f"--osm-path={pbf}", f"--output={out_pmtiles}", f"--tmpdir={tmpdir}", "--force",
-           "--maxzoom=14", "--nodemap-type=array"]
+           f"--maxzoom={maxzoom}", "--nodemap-type=sortedtable"]
     if sources_dir:
         sd = Path(sources_dir)
         cmd.append(f"--download-dir={sd}")
@@ -443,7 +443,7 @@ def verify_cross_border_route(config_file, start, end, truck):
     return actor.route(request)
 
 
-def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles, all_europe=False, pbf_cache=None, sources_dir=None):
+def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles, all_europe=False, pbf_cache=None, sources_dir=None, single_pbf=None):
     """Return the exact ordered step list for this build (no execution)."""
     steps = []
     steps.append({
@@ -471,14 +471,15 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
         "name": "generate-valhalla-config",
         "command": f"load app/src/main/assets/valhalla-default.json -> {config_path} (tile_dir/admin/timezone retargeted to work dir, concurrency={jobs}, tile_extract/tile_url/traffic_extract removed)",
     })
+    valh_pbf_paths = [single_pbf] if single_pbf else list(dest_by_url.values())
     steps.append({
         "name": "valhalla-build-admins",
-        "command": f"valhalla_build_admins -c {config_path} {' '.join(dest_by_url.values())}",
+        "command": f"valhalla_build_admins -c {config_path} {' '.join(valh_pbf_paths)}",
         "note": "ONE coherent admin build across all unique parent-country PBFs simultaneously (pyvalhalla 3.6.3)",
     })
     steps.append({
         "name": "valhalla-build-tiles",
-        "command": f"valhalla_build_tiles -c {config_path} -j {jobs} {' '.join(dest_by_url.values())}",
+        "command": f"valhalla_build_tiles -c {config_path} -j {jobs} {' '.join(valh_pbf_paths)}",
         "note": "ONE coherent tile build across all unique parent-country PBFs simultaneously (pyvalhalla 3.6.3)",
     })
 
@@ -512,7 +513,7 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
             try:
                 java = locate_java()
                 jar = find_planetiler_jar()
-                cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array"
+                cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=sortedtable"
                 if sources_dir:
                     cmd += f" --download-dir={sources_dir}"
                     water_pq = Path(sources_dir) / "water_polygons.parquet"
@@ -523,8 +524,22 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
                         cmd += f" --lake_centerlines_path={lake_pq}"
                     cmd += f" --natural_earth_path={Path(sources_dir) / 'natural_earth'}"
             except FileNotFoundError as exc:
-                cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array ({exc})"
+                cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=sortedtable ({exc})"
             steps.append({"name": f"planetiler[{Path(dest).stem}]", "command": cmd})
+
+    # europe-base overview PMTiles: tiny zoom 0-6 build (no full-zoom country map duplication).
+    base_z6_out = Path(work_dir) / "pmtiles" / "europe-base-z6.pmtiles"
+    base_pbf_for_z6 = single_pbf if single_pbf else list(dest_by_url.values())[0]
+    if skip_planetiler and test_stub_pmtiles:
+        steps.append({"name": "planetiler-europe-base-z6", "command": f"write minimal valid pmtiles stub to {base_z6_out}"})
+    else:
+        try:
+            java = locate_java()
+            jar = find_planetiler_jar()
+            cmd = f"{java} -Xmx8g -jar {jar} --osm-path={base_pbf_for_z6} --output={base_z6_out} --force --maxzoom=6 --nodemap-type=sortedtable"
+            steps.append({"name": "planetiler-europe-base-z6", "command": cmd})
+        except FileNotFoundError as exc:
+            steps.append({"name": "planetiler-europe-base-z6", "command": f"<java> -jar <planetiler.jar — pass --planetiler-jar> --osm-path={base_pbf_for_z6} --output={base_z6_out} --force --maxzoom=6 --nodemap-type=sortedtable ({exc})"})
 
     for rid in regions:
         rdef = region_def(regions_cfg, rid)
@@ -539,7 +554,7 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
     base_dir = Path(work_dir) / "sliced" / "europe-base"
     steps.append({
         "name": "pack[europe-base]",
-        "command": f"eurorig-pack pack --kind base --id europe-base --name Europe Base --build-id {build_id} --osm-timestamp {date.today().isoformat()} --bbox {','.join(str(x) for x in union_bbox_values)} --routing-tar {base_dir / 'routing_tiles.tar'} --tiles-list {base_dir / 'tiles_list.json'} --map-pmtiles {pmtiles_by_url[url_by_region[regions[0]]]} --search-db {base_dir / 'search.sqlite'} --out {Path(work_dir) / 'dist' / 'europe-base.eurorig3'}",
+        "command": f"eurorig-pack pack --kind base --id europe-base --name Europe Base --build-id {build_id} --osm-timestamp {date.today().isoformat()} --bbox {','.join(str(x) for x in union_bbox_values)} --routing-tar {base_dir / 'routing_tiles.tar'} --tiles-list {base_dir / 'tiles_list.json'} --map-pmtiles {base_z6_out} --search-db {base_dir / 'search.sqlite'} --out {Path(work_dir) / 'dist' / 'europe-base.eurorig3'}",
     })
 
     steps.append({
@@ -564,6 +579,7 @@ def main():
     parser.add_argument("--reuse-valhalla", action="store_true", help="skip Valhalla tile build if work/valhalla_tiles already contains tiles")
     parser.add_argument("--skip-planetiler", action="store_true", help="skip Planetiler JAR execution")
     parser.add_argument("--test-stub-pmtiles", action="store_true", help="write minimal stub .pmtiles (offline CI only)")
+    parser.add_argument("--single-pbf", default=None, help="optional pre-merged continental PBF for Valhalla tile build to avoid duplicate border OSM IDs (Valhalla #3925)")
     parser.add_argument("--dry-run", action="store_true", help="print the exact step plan without executing")
     args = parser.parse_args()
 
@@ -583,7 +599,7 @@ def main():
     steps = plan_build(regions, args.work, args.build_id, args.base_url,
                         args.jobs, args.skip_planetiler, args.test_stub_pmtiles,
                         all_europe=args.all_europe, pbf_cache=args.pbf_cache,
-                        sources_dir=args.planetiler_sources_dir)
+                        sources_dir=args.planetiler_sources_dir, single_pbf=args.single_pbf)
 
     if args.dry_run:
         print(json.dumps({"build_id": args.build_id, "regions": regions, "steps": steps}, indent=2))
@@ -608,11 +624,12 @@ def main():
     for url, dest in dest_by_url.items():
         download_pbf(url, dest)
     unique_pbf_paths = [str(d) for d in dest_by_url.values()]
+    valh_pbf_paths = [args.single_pbf] if args.single_pbf else unique_pbf_paths
 
     if args.reuse_valhalla and tiledir.is_dir() and any(tiledir.rglob("*.gph")):
         print(f"[skip] reusing existing Valhalla tiles in {tiledir}", flush=True)
     else:
-        valhalla_build(unique_pbf_paths, work, args.jobs)
+        valhalla_build(valh_pbf_paths, work, args.jobs)
     slice_tiles(tiledir, sliced, args.build_id, regions=None if args.all_europe else regions)
 
     # europe-base search: base-only scan per unique PBF, merged into one DB.
@@ -647,7 +664,14 @@ def main():
         pack_region(rid, rdef, sliced, dist, args.build_id, pmtiles_by_url[url_by_region[rid]])
 
     union_bbox_values = union_bbox(regions_cfg, regions)
-    primary_pmtiles = pmtiles_by_url[url_by_region[regions[0]]]
+    if not args.skip_planetiler:
+        base_pbf_for_z6 = args.single_pbf if args.single_pbf else str(dest_by_url[url_by_region[regions[0]]])
+        base_z6_out = pmtiles_dir / "europe-base-z6.pmtiles"
+        jar = Path(args.planetiler_jar) if args.planetiler_jar else Path(find_planetiler_jar())
+        planetiler_build(base_pbf_for_z6, str(base_z6_out), str(jar), sources_dir=args.planetiler_sources_dir, java_path=args.planetiler_java, maxzoom=6)
+        primary_pmtiles = base_z6_out
+    else:
+        primary_pmtiles = pmtiles_by_url[url_by_region[regions[0]]]
     pack_europe_base(sliced, dist, args.build_id, union_bbox_values, primary_pmtiles, merged_base_db)
 
     make_catalog(dist, args.build_id, args.base_url)

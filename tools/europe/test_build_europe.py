@@ -341,10 +341,38 @@ CREATE TABLE metadata (key TEXT, value TEXT);
                                  sources_dir=str(src))
             cmd = " ".join(run.call_args[0][0])
             self.assertIn("--maxzoom=14", cmd)
-            self.assertIn("--nodemap-type=array", cmd)
+            self.assertIn("--nodemap-type=sortedtable", cmd)
             self.assertIn(f"--download-dir={src}", cmd)
             self.assertIn(str(src / "water_polygons.parquet"), cmd,
                           "existing static parquet source files must be passed via their specific planetiler flags")
+
+    def test_planetiler_build_maxzoom_param(self):
+        from build_europe import planetiler_build
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch("build_europe.locate_java", return_value="java"), \
+                 mock.patch("build_europe.run_cmd") as run:
+                planetiler_build("/tmp/a.osm.pbf", "/tmp/a.pmtiles", "/tmp/planetiler.jar", maxzoom=6)
+            cmd = " ".join(run.call_args[0][0])
+            self.assertIn("--maxzoom=6", cmd, "planetiler_build must emit the passed maxzoom value")
+            self.assertIn("--nodemap-type=sortedtable", cmd,
+                          "planetiler node map must use sortedtable (array zero-fills 100GB node.db on Windows NTFS)")
+
+    def test_dry_run_single_pbf_used_for_valhalla(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = [sys.executable, str(BUILD_EUROPE), "--work", tmp,
+                   "--base-url", "https://packs.example.com",
+                   "--regions", "ro,hu",
+                   "--single-pbf", "/tmp/merged-europe.osm.pbf",
+                   "--dry-run"]
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, f"dry-run failed:\n{result.stderr}")
+            plan = json.loads(result.stdout)
+            tiles_step = next(s for s in plan["steps"] if s["name"] == "valhalla-build-tiles")
+            admins_step = next(s for s in plan["steps"] if s["name"] == "valhalla-build-admins")
+            self.assertIn("/tmp/merged-europe.osm.pbf", tiles_step["command"],
+                          "--single-pbf must be passed to valhalla-build-tiles (avoids duplicate border OSM IDs, Valhalla #3925)")
+            self.assertIn("/tmp/merged-europe.osm.pbf", admins_step["command"],
+                          "--single-pbf must be passed to valhalla-build-admins")
 
 
 if __name__ == "__main__":
