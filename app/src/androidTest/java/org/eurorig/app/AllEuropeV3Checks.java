@@ -382,9 +382,12 @@ final class AllEuropeV3Checks {
             require(tracker.remainingContinuousSec() == 16200,
                     "A 15+30 split break must fully reset continuous driving after the first split was taken");
 
-            double reachable = tracker.reachableMetresAtSpeed(80, 15);
+            // Use a driver with 4h00 driven (30 min left before mandatory break, well inside the 9h daily cap).
+            DrivingTimeTracker rangeTracker = new DrivingTimeTracker();
+            rangeTracker.recordDrivingSeconds(14400);
+            double reachable = rangeTracker.reachableMetresAtSpeed(80, 15);
             require(Double.isFinite(reachable) && reachable > 0, "Reachable metres before the mandatory break must be positive and finite");
-            List<DrivingTimeTracker.ParkingStop> ranked = tracker.rankParkingBeforeBreak(List.of(
+            List<DrivingTimeTracker.ParkingStop> ranked = rangeTracker.rankParkingBeforeBreak(List.of(
                     new DrivingTimeTracker.ParkingStop("p1", "Arad Parking", 10000, 300, true, true, true),
                     new DrivingTimeTracker.ParkingStop("p2", "Opposite carriageway stop", 5000, 60, false, true, true),
                     new DrivingTimeTracker.ParkingStop("p3", "Too far stop", 500000, 120, true, true, true)), 80, 15);
@@ -577,7 +580,7 @@ final class AllEuropeV3Checks {
         try {
             db.setVersion(3); // PRAGMA user_version = 3, as FederatedSearch requires
             db.execSQL("CREATE TABLE places(id INTEGER PRIMARY KEY, name TEXT, label TEXT, category TEXT, country TEXT, lat REAL, lon REAL, rank INTEGER, tags TEXT)");
-            db.execSQL("CREATE VIRTUAL TABLE places_fts USING fts5(label, country, category, content='places', content_rowid='id', tokenize='unicode61 remove_diacritics 2')");
+            db.execSQL("CREATE VIRTUAL TABLE places_fts USING fts4(content='places', label, country, category, tokenize=unicode61 \"remove_diacritics=1\")");
             for (Object[] row : rows) {
                 long id = (Long) row[0];
                 String name = ((String) row[1]).replace("'", "''");

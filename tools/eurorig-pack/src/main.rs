@@ -221,12 +221,16 @@ fn main() -> Result<()> {
         },
         Commands::MakeCatalog { build_id, base_url, base, regions_dir, regions_config, out } => {
             let config = schema::load_regions(&regions_config)?;
+            let base_canon = std::fs::canonicalize(&base).unwrap_or_else(|_| base.clone());
 
             let mut region_packs: Vec<PathBuf> = Vec::new();
             for entry in std::fs::read_dir(&regions_dir)? {
                 let path = entry?.path();
                 if path.extension().map(|e| e == "eurorig3").unwrap_or(false) {
-                    region_packs.push(path);
+                    let path_canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                    if path_canon != base_canon {
+                        region_packs.push(path);
+                    }
                 }
             }
             region_packs.sort();

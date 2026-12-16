@@ -219,10 +219,10 @@ public final class RegionStore {
     public synchronized RegionTileIndex.UninstallPlan uninstallPack(String packId) throws IOException {
         RegionTileIndex.UninstallPlan plan = index.commitUninstall(packId); // refuses base-while-regions-installed
         File shared = sharedTileDir();
-        String canonicalShared = shared.getAbsolutePath();
+        String canonicalShared = shared.getCanonicalPath();
         for (String tile : plan.deleteTiles) {
             File file = new File(shared, tile).getCanonicalFile();
-            if (file.getAbsolutePath().startsWith(canonicalShared + File.separator)) file.delete();
+            if (file.getPath().startsWith(canonicalShared + File.separator)) file.delete();
         }
         deleteRecursively(new File(baseDir, "packs/" + packId));
 

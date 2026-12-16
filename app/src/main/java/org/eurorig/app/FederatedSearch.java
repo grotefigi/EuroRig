@@ -75,8 +75,8 @@ public final class FederatedSearch implements AutoCloseable {
         for (SQLiteDatabase database : databases) {
             try {
                 StringBuilder sql = new StringBuilder(
-                        "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags, bm25(places_fts) AS s"
-                        + " FROM places_fts JOIN places p ON p.id = places_fts.rowid"
+                        "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags, CAST(length(p.name) AS REAL) AS s"
+                        + " FROM places_fts JOIN places p ON p.id = places_fts.docid"
                         + " WHERE places_fts MATCH ?");
                 List<String> args = new ArrayList<>();
                 args.add(fts);

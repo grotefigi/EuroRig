@@ -154,10 +154,10 @@ pub fn init_search_db(conn: &Connection) -> Result<()> {
             rank INTEGER NOT NULL,
             tags TEXT NOT NULL
         );
-        CREATE VIRTUAL TABLE IF NOT EXISTS places_fts USING fts5(
+        CREATE VIRTUAL TABLE IF NOT EXISTS places_fts USING fts4(
+            content='places',
             label, country, category,
-            content='places', content_rowid='id',
-            tokenize='unicode61 remove_diacritics 2'
+            tokenize=unicode61 "remove_diacritics=1"
         );
         CREATE INDEX IF NOT EXISTS places_cat_loc ON places(category, lat, lon);
         "#,

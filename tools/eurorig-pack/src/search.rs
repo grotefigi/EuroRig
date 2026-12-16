@@ -475,7 +475,7 @@ pub fn query_search(db_path: &Path, query: &str, category: Option<&str>, limit: 
 
     if let Some(cat) = category {
         let mut stmt = conn.prepare(
-            "SELECT p.id, p.name, p.label, p.category, p.lat, p.lon, p.rank FROM places_fts f JOIN places p ON p.id = f.rowid WHERE places_fts MATCH ?1 AND p.category = ?2 ORDER BY p.rank DESC, bm25(places_fts) LIMIT ?3"
+            "SELECT p.id, p.name, p.label, p.category, p.lat, p.lon, p.rank FROM places_fts f JOIN places p ON p.id = f.docid WHERE places_fts MATCH ?1 AND p.category = ?2 ORDER BY p.rank DESC, length(p.name) ASC LIMIT ?3"
         )?;
         let rows = stmt.query_map(params![fts_query, cat, limit as i64], |row| {
             Ok(SearchHit {
@@ -493,7 +493,7 @@ pub fn query_search(db_path: &Path, query: &str, category: Option<&str>, limit: 
         }
     } else {
         let mut stmt = conn.prepare(
-            "SELECT p.id, p.name, p.label, p.category, p.lat, p.lon, p.rank FROM places_fts f JOIN places p ON p.id = f.rowid WHERE places_fts MATCH ?1 ORDER BY p.rank DESC, bm25(places_fts) LIMIT ?2"
+            "SELECT p.id, p.name, p.label, p.category, p.lat, p.lon, p.rank FROM places_fts f JOIN places p ON p.id = f.docid WHERE places_fts MATCH ?1 ORDER BY p.rank DESC, length(p.name) ASC LIMIT ?2"
         )?;
         let rows = stmt.query_map(params![fts_query, limit as i64], |row| {
             Ok(SearchHit {
