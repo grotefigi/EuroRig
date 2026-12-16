@@ -52,7 +52,7 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 5dcb07e)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092018_T1.2_pbf_preprocessor.json"
     },
     {
@@ -73,9 +73,9 @@
       "deps": [
         "T1.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-092345_T1.4_fts5_geocoder.json"
     },
     {
       "id": "T1.5",
