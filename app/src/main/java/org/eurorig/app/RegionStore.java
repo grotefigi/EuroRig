@@ -94,6 +94,15 @@ public final class RegionStore {
         return result;
     }
 
+    /** Installed region packs with their manifest bounding boxes, used for tight map framing. */
+    public synchronized List<RegionTileIndex.InstalledPack> installedRegionPacks() {
+        List<RegionTileIndex.InstalledPack> regions = new ArrayList<>();
+        for (RegionTileIndex.InstalledPack pack : index.packs()) {
+            if ("region".equals(pack.packKind)) regions.add(pack);
+        }
+        return regions;
+    }
+
     /** Catalog region ids needed for route points that no installed region covers. */
     public synchronized List<String> missingRegionsForPoints(List<double[]> latLonPoints, List<RegionTileIndex.RegionBbox> catalogRegions) {
         return index.missingRegionsForPoints(latLonPoints, catalogRegions);

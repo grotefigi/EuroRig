@@ -126,7 +126,8 @@ public final class FederatedSearch implements AutoCloseable {
 
         String sql = "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags"
                 + " FROM places p WHERE category IN (" + placeholders + ")"
-                + " AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?";
+                + " AND lat BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)"
+                + " AND lon BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)";
 
         for (SQLiteDatabase database : databases) {
             try (Cursor cursor = database.rawQuery(sql, args.toArray(new String[0]))) {
@@ -158,14 +159,15 @@ public final class FederatedSearch implements AutoCloseable {
         if (zoom < 7.5) categories = "'city'";
         else if (zoom < 10.5) categories = "'city','town'";
         else categories = "'city','town','village','truck_parking','rest_area','truck_fuel','weighbridge','border_crossing'";
-        String rankFilter = zoom < 7.5 ? " AND p.rank >= 90" : "";
         int perDb = Math.max(1, limit);
         List<SearchQuery.Hit> all = new ArrayList<>();
         for (SQLiteDatabase database : databases) {
             try (Cursor cursor = database.rawQuery(
                     "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags"
-                    + " FROM places p WHERE category IN (" + categories + ")" + rankFilter
-                    + " AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY p.rank DESC LIMIT ?",
+                    + " FROM places p WHERE category IN (" + categories + ")"
+                    + " AND lat BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)"
+                    + " AND lon BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)"
+                    + " ORDER BY p.rank DESC LIMIT ?",
                     new String[]{String.valueOf(south), String.valueOf(north), String.valueOf(west), String.valueOf(east), String.valueOf(perDb)})) {
                 while (cursor.moveToNext()) {
                     all.add(new SearchQuery.Hit(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
@@ -191,7 +193,9 @@ public final class FederatedSearch implements AutoCloseable {
             try (Cursor cursor = database.rawQuery(
                     "SELECT p.id, p.name, p.label, p.category, p.country, p.lat, p.lon, p.rank, p.tags"
                     + " FROM places p WHERE category IN (" + categories + ")"
-                    + " AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY p.rank DESC LIMIT ?",
+                    + " AND lat BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)"
+                    + " AND lon BETWEEN CAST(? AS REAL) AND CAST(? AS REAL)"
+                    + " ORDER BY p.rank DESC LIMIT ?",
                     new String[]{String.valueOf(south), String.valueOf(north), String.valueOf(west), String.valueOf(east), String.valueOf(limit)})) {
                 while (cursor.moveToNext()) {
                     all.add(new SearchQuery.Hit(cursor.getLong(0), cursor.getString(1), cursor.getString(2),

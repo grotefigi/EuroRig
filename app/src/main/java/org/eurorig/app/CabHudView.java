@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -45,13 +46,13 @@ final class CabHudView extends LinearLayout {
         banWarning.setVisibility(GONE);
         truckChip = value("", 14, 0xff90a4ae);
 
-        addView(weightedCell(1.3f, speedValue, limitValue));
+        addWeightedCell(1.3f, speedValue, limitValue);
         addDivider();
-        addView(weightedCell(0.7f, countryBadge, tollPill));
+        addWeightedCell(0.7f, countryBadge, tollPill);
         addDivider();
-        addView(weightedCell(1.1f, breakTimer, breakDetail));
+        addWeightedCell(1.1f, breakTimer, breakDetail);
         addDivider();
-        addView(weightedCell(0.9f, truckChip));
+        addWeightedCell(0.9f, truckChip);
         LinearLayout.LayoutParams banParams = new LinearLayout.LayoutParams(0, -2, 1.2f);
         banParams.leftMargin = dp(8);
         banParams.rightMargin = dp(8);
@@ -77,7 +78,15 @@ final class CabHudView extends LinearLayout {
         LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(0, -2, weight);
         cellParams.leftMargin = dp(6);
         cellParams.rightMargin = dp(6);
+        column.setLayoutParams(cellParams);
         return column;
+    }
+
+    /** Attaches the weighted params at add time so the HUD bar spans the full landscape width. */
+    private void addWeightedCell(float weight, TextView... children) {
+        LinearLayout column = weightedCell(weight, children);
+        android.view.ViewGroup.LayoutParams params = column.getLayoutParams();
+        addView(column, params != null ? params : new LinearLayout.LayoutParams(0, -2, weight));
     }
 
     private TextView value(String text, float size, int color) {
@@ -87,6 +96,7 @@ final class CabHudView extends LinearLayout {
         view.setTextColor(color);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END); // zero clipping on narrow weighted cells
         return view;
     }
 

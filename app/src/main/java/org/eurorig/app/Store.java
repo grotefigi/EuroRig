@@ -246,16 +246,38 @@ final class Store {
     }
     /** Synthetic European envelope so map, coordinate and endpoint flows work without a country pack. */
     private static Graph europeanEnvelope(){
+        return europeanEnvelope(regionStore);
+    }
+    /**
+     * Map framing from the actual installed Pack v3 region packs: the union of their bounding-box
+     * corners plus each region's centre keeps the camera tight on what is installed (RO+HU fills
+     * the screen), instead of zooming out to all twelve European cities. Falls back to the
+     * synthetic European envelope only when no region pack is installed.
+     */
+    private static Graph europeanEnvelope(RegionStore store){
+        java.util.List<Graph.Node> nodes=new java.util.ArrayList<>();
+        if(store!=null){
+            for(RegionTileIndex.InstalledPack pack:store.installedRegionPacks()){
+                double s=clampLatitude(pack.south),n=clampLatitude(pack.north),w=clampLongitude(pack.west),e=clampLongitude(pack.east);
+                if(!Double.isFinite(s)||!Double.isFinite(n)||!Double.isFinite(w)||!Double.isFinite(e)||s>=n||w>=e)continue;
+                nodes.add(new Graph.Node((s+n)/2,(w+e)/2,pack.name.isEmpty()?pack.id:pack.name));
+                nodes.add(new Graph.Node(s,w,""));
+                nodes.add(new Graph.Node(n,e,""));
+            }
+        }
+        if(!nodes.isEmpty())return new Graph("Installed regions","© OpenStreetMap contributors · ODbL 1.0","Continental build",false,nodes.toArray(new Graph.Node[0]),new Graph.Edge[0],java.util.Collections.emptyList());
         double[][] coords={{44.4268,26.1025},{48.2082,16.3738},{47.4979,19.0402},
             {52.5200,13.4050},{41.9028,12.4964},{48.8566,2.3522},
             {50.4501,30.5234},{42.6977,23.3219},{37.9838,23.7275},
             {51.5074,-0.1278},{41.0082,28.9784},{59.3293,18.0686}};
         String[] names={"Bucharest","Vienna","Budapest","Berlin","Rome","Paris",
             "Kyiv","Sofia","Athens","London","Istanbul","Stockholm"};
-        Graph.Node[] nodes=new Graph.Node[names.length];
-        for(int i=0;i<names.length;i++)nodes[i]=new Graph.Node(coords[i][0],coords[i][1],names[i]);
-        return new Graph("Europe (Pack v3)","© OpenStreetMap contributors · ODbL 1.0","Continental build",false,nodes,new Graph.Edge[0],java.util.Collections.emptyList());
+        Graph.Node[] cityNodes=new Graph.Node[names.length];
+        for(int i=0;i<names.length;i++)cityNodes[i]=new Graph.Node(coords[i][0],coords[i][1],names[i]);
+        return new Graph("Europe (Pack v3)","© OpenStreetMap contributors · ODbL 1.0","Continental build",false,cityNodes,new Graph.Edge[0],java.util.Collections.emptyList());
     }
+    private static double clampLatitude(double value){return Math.max(-85,Math.min(85,value));}
+    private static double clampLongitude(double value){return Math.max(-180,Math.min(180,value));}
     // Read legacy floats as their entered decimal value, avoiding float expansion at a road limit.
     private static double measurement(SharedPreferences p,String key,double fallback){
         Object value=p.getAll().get(key);return value==null?fallback:Double.parseDouble(value.toString());
