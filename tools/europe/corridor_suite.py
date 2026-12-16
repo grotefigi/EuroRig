@@ -209,18 +209,38 @@ def run_schema_only():
     return 0
 
 
-def region_has_tiles(tile_dir, region_id):
-    rd = Path(tile_dir) / region_id
-    return (rd / "manifest.json").is_file() or (rd / "tiles_list.json").is_file()
+def region_has_tiles(tile_dir, region_id, available_regions=None):
+    if available_regions is not None:
+        return region_id in available_regions
+    td = Path(tile_dir)
+    for base in (td, td.parent / "sliced"):
+        rd = base / region_id
+        if (rd / "manifest.json").is_file() or (rd / "tiles_list.json").is_file():
+            return True
+    return False
 
 
-def run_tile_mode(tile_dir, group_filter, report_path):
+def build_valhalla_actor_config(tile_dir):
+    default_cfg = HERE.parent.parent / "app" / "src" / "main" / "assets" / "valhalla-default.json"
+    if default_cfg.is_file():
+        cfg = json.loads(default_cfg.read_text(encoding="utf-8"))
+    else:
+        import valhalla
+        cfg = valhalla.get_config(tile_dir=str(Path(tile_dir).resolve()))
+    mj = cfg.setdefault("mjolnir", {})
+    mj["tile_dir"] = str(Path(tile_dir).resolve())
+    for key in ("tile_extract", "tile_url", "traffic_extract", "admin", "timezone"):
+        mj.pop(key, None)
+    return cfg
+
+
+def run_tile_mode(tile_dir, group_filter, report_path, regions_filter=None):
     try:
         try:
+            from valhalla import Actor
+        except ImportError:
             import pyvalhalla
             Actor = pyvalhalla.Actor
-        except ImportError:
-            from valhalla import Actor
     except ImportError as e:
         print(f"FAIL: pyvalhalla/valhalla is not installed in this environment ({e})")
         return 1
@@ -236,7 +256,11 @@ def run_tile_mode(tile_dir, group_filter, report_path):
             print(f"FAIL: no corridors found for group '{group_filter}'")
             return 1
 
-    config = {"mjolnir": {"tile_dir": str(Path(tile_dir).resolve())}}
+    available_regions = None
+    if regions_filter:
+        available_regions = {r.strip().lower() for r in regions_filter.split(",") if r.strip()}
+
+    config = build_valhalla_actor_config(tile_dir)
     try:
         actor = Actor(config)
     except Exception as e:
@@ -248,37 +272,45 @@ def run_tile_mode(tile_dir, group_filter, report_path):
     for c in corridors:
         entry = {"id": c["id"], "name": c["name"], "status": None, "details": {}}
         try:
-            if not all(region_has_tiles(tile_dir, rid) for rid in c["regions"]):
+            missing_wp = False
+            for w in c["waypoints"]:
+                wp_rids = map_waypoint_regions(regions_by_id, w["lat"], w["lon"])
+                if not any(region_has_tiles(tile_dir, rid, available_regions) for rid in wp_rids):
+                    missing_wp = True
+                    break
+            if missing_wp:
                 entry["status"] = "skipped"
-                entry["details"]["reason"] = f"required regions missing tiles in {tile_dir}"
+                entry["details"]["reason"] = f"required regions missing tiles in {tile_dir}: {c['regions']}"
                 n_skip += 1
             else:
                 truck = c["truck"]
                 locations = [{"lat": w["lat"], "lon": w["lon"]} for w in c["waypoints"]]
                 req = {
                     "locations": locations,
-                    "cost_model": "auto",
-                    "tunnel_code": truck.get("tunnel_code", 0),
-                    "truck_height": truck["height_m"],
-                    "truck_width": truck["width_m"],
-                    "truck_length": truck["length_m"],
-                    "truck_weight": truck["weight_t"],
-                    "truck_axle_weight": truck["axle_weight_t"],
-                    "hazmat": bool(truck.get("hazmat", False)),
-                    "avoid_unpaved": True,
-                    "max_alternatives": 1,
+                    "costing": "truck",
+                    "costing_options": {
+                        "truck": {
+                            "height": truck["height_m"],
+                            "width": truck["width_m"],
+                            "length": truck["length_m"],
+                            "weight": truck["weight_t"],
+                            "axle_load": truck["axle_weight_t"],
+                            "hazmat": bool(truck.get("hazmat", False)),
+                            "use_tracks": 0.0,
+                        }
+                    },
+                    "units": "kilometers",
                 }
                 resp = actor.route(req)
                 trip = resp.get("trip") if isinstance(resp, dict) else None
                 legs = (trip or {}).get("legs") or []
                 if not legs:
                     raise ValueError("Valhalla returned no route legs")
-                summary = legs[0].get("summary") or {}
-                length_m = summary.get("length")
+                summary = (trip or {}).get("summary") or legs[0].get("summary") or {}
+                route_km = summary.get("length")
                 time_s = summary.get("time")
-                if not isinstance(length_m, (int, float)) or not isinstance(time_s, (int, float)):
+                if not isinstance(route_km, (int, float)) or not isinstance(time_s, (int, float)):
                     raise ValueError(f"Valhalla summary missing length/time: {summary!r}")
-                route_km = length_m / 1000.0
                 eta_h = time_s / 3600.0
                 avg_kmh = check_impossible_speed(route_km, eta_h)
                 if not (LIVE_MIN_AVG_KMH <= avg_kmh <= LIVE_MAX_AVG_KMH):
@@ -286,9 +318,7 @@ def run_tile_mode(tile_dir, group_filter, report_path):
                 straight = corridor_straight_km(c)
                 if not (straight * 1.05 <= route_km <= straight * 2.5):
                     raise ValueError(f"route distance {route_km:.0f} km incoherent with straight-line {straight:.0f} km")
-                shape = legs[0].get("shape") or ""
-                geometry = legs[0].get("geometry")
-                has_geometry = bool(shape) or bool(geometry)
+                has_geometry = all(bool(leg.get("shape") or leg.get("geometry")) for leg in legs)
                 if not has_geometry:
                     raise ValueError("route geometry is empty")
                 entry["status"] = "pass"
@@ -315,13 +345,14 @@ def main(argv=None):
     mode.add_argument("--schema-only", action="store_true", help="validate the corridor corpus offline")
     mode.add_argument("--tile-dir", metavar="PATH", help="run corridors live against a Valhalla tile directory")
     p.add_argument("--group", metavar="NAME", help="restrict live runs to one corridor group")
+    p.add_argument("--regions", metavar="IDS", help="comma-separated built region ids available in --tile-dir")
     p.add_argument("--report", metavar="PATH", default=str(HERE / "corridor_report.json"),
                    help="JSON report output path for live mode")
     args = p.parse_args(argv)
 
     if args.schema_only:
         return run_schema_only()
-    return run_tile_mode(args.tile_dir, args.group, args.report)
+    return run_tile_mode(args.tile_dir, args.group, args.report, regions_filter=args.regions)
 
 
 if __name__ == "__main__":

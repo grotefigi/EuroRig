@@ -357,23 +357,26 @@ def scan_rules(pbf, out_db, build_id):
 
 def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None, java_path=None):
     java = locate_java(java_path)
+    out_p = Path(out_pmtiles)
+    tmpdir = out_p.parent / "tmp"
+    tmpdir.mkdir(parents=True, exist_ok=True)
     cmd = [java, "-Xmx8g", "-jar", str(jar_path),
-           f"--osm-path={pbf}", f"--output={out_pmtiles}", "--force",
+           f"--osm-path={pbf}", f"--output={out_pmtiles}", f"--tmpdir={tmpdir}", "--force",
            "--maxzoom=14", "--nodemap-type=array"]
     if sources_dir:
         sd = Path(sources_dir)
         cmd.append(f"--download-dir={sd}")
-        for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
-                            ("lake_centerline.shp.zip", "--lake_centerlines_path")):
-            candidate = sd / fname
-            if candidate.is_file():
-                cmd.append(f"{flag}={candidate}")
+        water = sd / "water-polygons-split-3857.zip"
+        if water.is_file():
+            cmd.append(f"--water_polygons_path={water}")
         ne_dir = sd / "natural_earth"
         ne_dir.mkdir(parents=True, exist_ok=True)
         cmd.append(f"--natural_earth_path={ne_dir}")
-        # Planetiler 0.10+ expects 22 Natural Earth shapefiles in --natural_earth_path;
-        # enable --download once if they are not cached yet, then stay 100% offline.
-        if not (ne_dir / "ne_10m_admin_0_countries.shp").is_file():
+        lake_pq = sd / "lake_centerline.parquet"
+        cmd.append(f"--lake_centerlines_path={lake_pq}")
+        # Planetiler 0.11+ expects 22 Natural Earth shapefiles + lake_centerline.parquet;
+        # enable --download once if either is not cached yet, then stay 100% offline.
+        if not (ne_dir / "ne_10m_admin_0_countries.shp").is_file() or not lake_pq.is_file():
             cmd.append("--download")
     run_cmd(cmd)
 
@@ -511,11 +514,10 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
                 cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array"
                 if sources_dir:
                     cmd += f" --download-dir={sources_dir}"
-                    for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
-                                         ("lake_centerline.shp.zip", "--lake_centerlines_path")):
-                        p = Path(sources_dir) / fname
-                        if p.exists():
-                            cmd += f" {flag}={p}"
+                    water = Path(sources_dir) / "water-polygons-split-3857.zip"
+                    if water.exists():
+                        cmd += f" --water_polygons_path={water}"
+                    cmd += f" --lake_centerlines_path={Path(sources_dir) / 'lake_centerline.parquet'}"
                     cmd += f" --natural_earth_path={Path(sources_dir) / 'natural_earth'}"
             except FileNotFoundError as exc:
                 cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array ({exc})"
