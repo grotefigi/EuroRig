@@ -133,6 +133,18 @@ public final class RegionStore {
             String packId = require(manifest, "id");
             if (!packId.matches("[A-Za-z0-9_-]{1,64}")) throw new IOException("Invalid pack id in manifest: " + packId);
 
+            // Pack v3 wire-format parity with the Rust eurorig-pack ManifestV3 schema.
+            try {
+                int format = manifest.getInt("format");
+                if (format != 3) throw new IOException("Pack format must be 3, got: " + format);
+            } catch (JSONException e) {
+                throw new IOException("Manifest is missing or has invalid 'format' field");
+            }
+            String engine = require(manifest, "engine");
+            if (!"valhalla".equals(engine)) throw new IOException("Pack engine must be 'valhalla', got: " + engine);
+            String nativeVersion = require(manifest, "native_version");
+            if (!"0.6.3".equals(nativeVersion)) throw new IOException("Pack native_version must be '0.6.3', got: " + nativeVersion);
+
             // Build coherence is checked before a single tile byte touches the shared tree.
             String active = index.activeBuildId();
             if (active != null && !active.equals(buildId))
@@ -156,12 +168,22 @@ public final class RegionStore {
 
             double south, west, north, east;
             try {
-                south = manifest.getDouble("south");
-                west = manifest.getDouble("west");
-                north = manifest.getDouble("north");
-                east = manifest.getDouble("east");
+                JSONArray bbox = manifest.optJSONArray("bbox");
+                if (bbox != null) {
+                    if (bbox.length() != 4) throw new IOException("Manifest 'bbox' must be a [south, west, north, east] array of length 4");
+                    south = bbox.getDouble(0);
+                    west = bbox.getDouble(1);
+                    north = bbox.getDouble(2);
+                    east = bbox.getDouble(3);
+                } else {
+                    // Legacy fallback only when 'bbox' is absent.
+                    south = manifest.getDouble("south");
+                    west = manifest.getDouble("west");
+                    north = manifest.getDouble("north");
+                    east = manifest.getDouble("east");
+                }
             } catch (JSONException e) {
-                throw new IOException("Manifest is missing or has invalid bbox coordinates");
+                throw new IOException("Manifest is missing or has invalid bbox coordinates", e);
             }
             RegionTileIndex.InstalledPack pack = new RegionTileIndex.InstalledPack(
                     packId, manifest.optString("name", ""), requireKind(manifest), buildId,
@@ -245,8 +267,8 @@ public final class RegionStore {
         return switch (name) {
             case "routing_tiles.tar" -> 2L * 1024 * 1024 * 1024;
             case "map.pmtiles" -> 1500L * 1024 * 1024;
-            case "search.sqlite" -> 64L * 1024 * 1024;
-            case "way_rules.sqlite" -> 32L * 1024 * 1024;
+            case "search.sqlite" -> 512L * 1024 * 1024;
+            case "way_rules.sqlite" -> 128L * 1024 * 1024;
             default -> 64L * 1024 * 1024; // manifest.json, tiles_list.json
         };
     }
@@ -283,8 +305,18 @@ public final class RegionStore {
     }
 
     private static String requireKind(JSONObject manifest) throws IOException {
-        String kind = require(manifest, "kind");
-        if (!"base".equals(kind) && !"region".equals(kind)) throw new IOException("Manifest kind must be 'base' or 'region', got: " + kind);
+        String kind;
+        if (manifest.has("pack_kind")) {
+            try {
+                kind = manifest.getString("pack_kind");
+            } catch (JSONException e) {
+                throw new IOException("Manifest 'pack_kind' is not a string");
+            }
+        } else {
+            // Legacy fallback only when 'pack_kind' is absent.
+            kind = require(manifest, "kind");
+        }
+        if (!"base".equals(kind) && !"region".equals(kind)) throw new IOException("Manifest pack_kind must be 'base' or 'region', got: " + kind);
         return kind;
     }
 

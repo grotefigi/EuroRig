@@ -1,0 +1,27 @@
+{
+  "name": "phase5-audit-parity-fixes",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T5.4",
+      "spec": "tasks/T5.4b_pack_v3_parity_and_fixes.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @('-I','tools/preview.gradle',':routing:test',':app:assembleDebug',':app:assembleDebugAndroidTest')\"",
+      "commit_message": "T5.4b: align RegionStore/AllEuropeV3Checks to Rust ManifestV3 wire format, fix Store.installing leak and add instrumentation hook",
+      "max_turns": 35,
+      "run_budget": 900
+    },
+    {
+      "id": "T1.3",
+      "spec": "tasks/T1.5c_build_europe_live_fixes.md",
+      "skills": "eurorig-worker,ponytail,caveman",
+      "verify": "powershell -NoProfile -Command \"& '.\\.toolchain\\qa-python\\Scripts\\python.exe' -m unittest discover -s tools/europe -p 'test_*.py' -v\"",
+      "commit_message": "T1.5c: fix build_europe tile_dir, base bbox, merged FTS5 user_version, flat pbf-cache and Planetiler offline sources",
+      "max_turns": 35,
+      "run_budget": 900
+    }
+  ]
+}

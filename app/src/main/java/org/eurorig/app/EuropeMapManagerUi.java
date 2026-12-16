@@ -115,47 +115,51 @@ final class EuropeMapManagerUi {
         activity.busy = true;
         activity.refresh();
         Store.worker.execute(() -> {
-            File temporary = new File(activity.getFilesDir(), "v3-import.tmp");
-            boolean installed = false;
-            String failure = "";
-            try (java.io.InputStream in = activity.getContentResolver().openInputStream(uri);
-                 java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
-                if (in == null) throw new java.io.IOException("Cannot open the selected file");
-                byte[] buffer = new byte[65536];
-                long total = 0;
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    total += n;
-                    if (total > 2L * 1024 * 1024 * 1024) throw new java.io.IOException("Pack exceeds the 2 GB limit");
-                    out.write(buffer, 0, n);
+            try {
+                File temporary = new File(activity.getFilesDir(), "v3-import.tmp");
+                boolean installed = false;
+                String failure = "";
+                try (java.io.InputStream in = activity.getContentResolver().openInputStream(uri);
+                     java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                    if (in == null) throw new java.io.IOException("Cannot open the selected file");
+                    byte[] buffer = new byte[65536];
+                    long total = 0;
+                    int n;
+                    while ((n = in.read(buffer)) != -1) {
+                        total += n;
+                        if (total > 2L * 1024 * 1024 * 1024) throw new java.io.IOException("Pack exceeds the 2 GB limit");
+                        out.write(buffer, 0, n);
+                    }
+                } catch (Exception copyFailed) {
+                    failure = copyFailed.getMessage();
                 }
-            } catch (Exception copyFailed) {
-                failure = copyFailed.getMessage();
-            }
-            if (failure.isEmpty()) {
-                try (java.io.InputStream in = new java.io.FileInputStream(temporary)) {
-                    Store.regionStore.installPack(in);
-                    installed = true;
-                } catch (Exception installFailed) {
-                    failure = installFailed.getMessage();
+                if (failure.isEmpty()) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(temporary)) {
+                        Store.regionStore.installPack(in);
+                        installed = true;
+                    } catch (Exception installFailed) {
+                        failure = installFailed.getMessage();
+                    }
                 }
-            }
-            temporary.delete();
-            if (installed) {
-                Store.reloadV3(activity.getApplicationContext());
-                activity.main.post(() -> {
-                    if (activity.isDestroyed()) return;
-                    activity.cartographyInstalled();
-                    Toast.makeText(activity, "Europe pack installed. Routing and search now cover every installed country.", Toast.LENGTH_LONG).show();
-                });
-            } else {
-                final String message = failure == null ? "" : failure;
-                activity.main.post(() -> {
-                    if (activity.isDestroyed()) return;
-                    activity.busy = false;
-                    activity.refresh();
-                    activity.error("Pack v3 install failed: " + message);
-                });
+                temporary.delete();
+                if (installed) {
+                    Store.reloadV3(activity.getApplicationContext());
+                    activity.main.post(() -> {
+                        if (activity.isDestroyed()) return;
+                        activity.cartographyInstalled();
+                        Toast.makeText(activity, "Europe pack installed. Routing and search now cover every installed country.", Toast.LENGTH_LONG).show();
+                    });
+                } else {
+                    final String message = failure == null ? "" : failure;
+                    activity.main.post(() -> {
+                        if (activity.isDestroyed()) return;
+                        activity.busy = false;
+                        activity.refresh();
+                        activity.error("Pack v3 install failed: " + message);
+                    });
+                }
+            } finally {
+                Store.installing = false; // never leak the install lock, even on unexpected failures
             }
         });
     }

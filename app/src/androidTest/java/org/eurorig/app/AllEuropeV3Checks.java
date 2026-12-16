@@ -129,6 +129,29 @@ final class AllEuropeV3Checks {
             }
             require(refused, "A pack carrying a different continental build_id must be refused");
 
+            // 6b. Wire-format parity refusals: format != 3 and wrong native_version must be rejected.
+            refused = false;
+            try {
+                store.installPack(new ByteArrayInputStream(buildEurorig3(
+                        "de", "region", buildId, List.of(borderTile), tarWithTile(borderTile, tilePayload), fakePmtiles(), fakeSqlite(),
+                        new JSONObject().put("format", 2))));
+            } catch (IOException e) {
+                refused = true;
+                require(e.getMessage().contains("format"), "Failure must be the format check, got: " + e.getMessage());
+            }
+            require(refused, "A pack with format != 3 must be refused");
+
+            refused = false;
+            try {
+                store.installPack(new ByteArrayInputStream(buildEurorig3(
+                        "de2", "region", buildId, List.of(borderTile), tarWithTile(borderTile, tilePayload), fakePmtiles(), fakeSqlite(),
+                        new JSONObject().put("native_version", "0.6.2"))));
+            } catch (IOException e) {
+                refused = true;
+                require(e.getMessage().contains("native_version"), "Failure must be the native_version check, got: " + e.getMessage());
+            }
+            require(refused, "A pack with wrong native_version must be refused");
+
             // 7. Ref-counted uninstall of HU: the shared border tile is kept because base+RO still reference it.
             RegionTileIndex.UninstallPlan planHu = store.uninstallPack("hu");
             require(!planHu.deleteTiles.contains(borderTile), "Shared border tile must not be deleted while other packs reference it");
@@ -432,6 +455,11 @@ final class AllEuropeV3Checks {
     // ------------------------------------------------------------------
     private static byte[] buildEurorig3(String packId, String kind, String buildId, List<String> tiles,
                                         byte[] tarBytes, byte[] mapPmtiles, byte[] searchSqlite) throws Exception {
+        return buildEurorig3(packId, kind, buildId, tiles, tarBytes, mapPmtiles, searchSqlite, null);
+    }
+
+    private static byte[] buildEurorig3(String packId, String kind, String buildId, List<String> tiles,
+                                        byte[] tarBytes, byte[] mapPmtiles, byte[] searchSqlite, JSONObject manifestOverrides) throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("routing_tiles.tar", tarBytes);
         files.put("map.pmtiles", mapPmtiles);
@@ -441,13 +469,24 @@ final class AllEuropeV3Checks {
         for (Map.Entry<String, byte[]> e : files.entrySet()) sha.put(e.getKey(), sha256Hex(e.getValue()));
 
         JSONObject manifest = new JSONObject()
+                .put("format", 3)
+                .put("engine", "valhalla")
+                .put("native_version", "0.6.3")
                 .put("build_id", buildId)
                 .put("id", packId)
-                .put("kind", kind)
+                .put("pack_kind", kind)
                 .put("name", packId + " synthetic pack")
                 .put("osm_timestamp", "2026-12-16T00:00:00Z")
-                .put("south", 43.0).put("west", 20.0).put("north", 49.0).put("east", 27.0)
+                .put("bbox", new JSONArray().put(43.0).put(20.0).put(49.0).put(27.0))
+                .put("attribution", "© OpenStreetMap contributors · ODbL 1.0")
                 .put("sha256", sha);
+        if (manifestOverrides != null) {
+            java.util.Iterator<String> keys = manifestOverrides.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                try { manifest.put(key, manifestOverrides.get(key)); } catch (Exception ignored) {}
+            }
+        }
         files.put("manifest.json", manifest.toString().getBytes(StandardCharsets.UTF_8));
 
         JSONObject tilesList = new JSONObject().put("build_id", buildId).put("tiles", new JSONArray(tiles));
@@ -534,7 +573,7 @@ final class AllEuropeV3Checks {
         try {
             db.setVersion(3); // PRAGMA user_version = 3, as FederatedSearch requires
             db.execSQL("CREATE TABLE places(id INTEGER PRIMARY KEY, name TEXT, label TEXT, category TEXT, country TEXT, lat REAL, lon REAL, rank INTEGER, tags TEXT)");
-            db.execSQL("CREATE VIRTUAL TABLE places_fts USING fts5(name, tokenize='unicode61 remove_diacritics 2', content='places', content_rowid='id')");
+            db.execSQL("CREATE VIRTUAL TABLE places_fts USING fts5(label, country, category, content='places', content_rowid='id', tokenize='unicode61 remove_diacritics 2')");
             for (Object[] row : rows) {
                 long id = (Long) row[0];
                 String name = ((String) row[1]).replace("'", "''");
