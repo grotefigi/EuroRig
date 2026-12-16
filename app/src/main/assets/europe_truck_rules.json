@@ -1,0 +1,669 @@
+{
+  "countries": [
+    {
+      "countryCode": "DE",
+      "countryName": "Germany",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "Toll Collect (LKW-Maut)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "RO",
+      "countryName": "Romania",
+      "motorwayKmh": 90,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "Rovinieta",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "HU",
+      "countryName": "Hungary",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "HU-GO",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "AT",
+      "countryName": "Austria",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "ASFINAG GO-Box",
+      "sundayBan": true,
+      "sundayBanStartHour": 15,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SATURDAY", "endDay": "SUNDAY", "startHour": 15, "endHour": 22, "minGrossTonnes": 7.5, "description": "Weekend ban Saturday 15:00 to Sunday 22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "FR",
+      "countryName": "France",
+      "motorwayKmh": 90,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "Autoroute Peage",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "IT",
+      "countryName": "Italy",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "Autostrade Telepass",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "ES",
+      "countryName": "Spain",
+      "motorwayKmh": 90,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "AP-90 / Telepeaje",
+      "sundayBan": false,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 0,
+      "recurringBans": [
+
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "PL",
+      "countryName": "Poland",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "e-TOLL",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "NL",
+      "countryName": "Netherlands",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 60,
+      "urbanKmh": 50,
+      "tollSystem": "Eurovignette / distance toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "BE",
+      "countryName": "Belgium",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "Viapass",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "CH",
+      "countryName": "Switzerland",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "LSVA",
+      "sundayBan": true,
+      "sundayBanStartHour": 15,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SATURDAY", "endDay": "SUNDAY", "startHour": 15, "endHour": 22, "minGrossTonnes": 3.5, "description": "Weekend ban Saturday 15:00 to Sunday 22:00 for trucks >3.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 3.5, "description": "Night ban 22:00-05:00 for trucks >3.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "GB",
+      "countryName": "United Kingdom",
+      "motorwayKmh": 96,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 48,
+      "tollSystem": "DART Charge (ULEZ) + road user charging",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "CZ",
+      "countryName": "Czechia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "MYTO CZ",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "SK",
+      "countryName": "Slovakia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "eMyto",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"},
+        {"startDay": "MONDAY", "endDay": "MONDAY", "startHour": 22, "endHour": 5, "minGrossTonnes": 7.5, "description": "Night ban 22:00-05:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "BG",
+      "countryName": "Bulgaria",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "BGTOLL",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "HR",
+      "countryName": "Croatia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "HAC toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "SI",
+      "countryName": "Slovenia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "DARS e-vignette",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "SE",
+      "countryName": "Sweden",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "Eurovignette / distance toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "NO",
+      "countryName": "Norway",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "AutoPASS / broker toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "DK",
+      "countryName": "Denmark",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "Eurovignette / distance toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "FI",
+      "countryName": "Finland",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "No toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "PT",
+      "countryName": "Portugal",
+      "motorwayKmh": 90,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "Via Verde / e-Toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "IE",
+      "countryName": "Ireland",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "No toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "GR",
+      "countryName": "Greece",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "APPA toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "MD",
+      "countryName": "Moldova",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "No toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "UA",
+      "countryName": "Ukraine",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "No toll roads (Ukrainian toll roads minimal)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "LU",
+      "countryName": "Luxembourg",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "Eurovignette / distance toll",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "MT",
+      "countryName": "Malta",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "CY",
+      "countryName": "Cyprus",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "EE",
+      "countryName": "Estonia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "LV",
+      "countryName": "Latvia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "LT",
+      "countryName": "Lithuania",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "IS",
+      "countryName": "Iceland",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "LI",
+      "countryName": "Liechtenstein",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "RS",
+      "countryName": "Serbia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "BA",
+      "countryName": "Bosnia and Herzegovina",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "MK",
+      "countryName": "North Macedonia",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "ME",
+      "countryName": "Montenegro",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "AL",
+      "countryName": "Albania",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "XK",
+      "countryName": "Kosovo",
+      "motorwayKmh": 80,
+      "trunkKmh": 80,
+      "ruralKmh": 70,
+      "urbanKmh": 50,
+      "tollSystem": "None (public motorways free)",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    },
+    {
+      "countryCode": "TR",
+      "countryName": "Turkey",
+      "motorwayKmh": 90,
+      "trunkKmh": 80,
+      "ruralKmh": 80,
+      "urbanKmh": 50,
+      "tollSystem": "HGS (Hizli Gecis) toll roads",
+      "sundayBan": true,
+      "sundayBanStartHour": 0,
+      "sundayBanEndHour": 22,
+      "recurringBans": [
+        {"startDay": "SUNDAY", "endDay": "SUNDAY", "startHour": 0, "endHour": 22, "minGrossTonnes": 7.5, "description": "Sunday truck ban 00:00-22:00 for trucks >7.5t"}
+      ],
+      "advisoryNote": "Check seasonal/holiday extensions and local road signs."
+    }
+  ]
+}
