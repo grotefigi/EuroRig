@@ -1,0 +1,27 @@
+{
+  "name": "t7-orchestrator-v2-and-contract-tests",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman,senior-self-review",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T7.1",
+      "spec": "tasks/T7.1_orchestrator_v2_upgrades.md",
+      "skills": "eurorig-worker,ponytail,caveman,senior-self-review",
+      "verify": "powershell -NoProfile -Command \"& 'D:\\AI\\EuroRig\\.toolchain\\qa-python\\Scripts\\python.exe' -m unittest discover -s tools/orchestrator -p 'test_*.py' -v\"",
+      "commit_message": "T7.1: upgrade orchestrator with local diff review, device_verify, Graphify pre-context/refresh, and git worktree parallelism",
+      "max_turns": 45,
+      "run_budget": 900
+    },
+    {
+      "id": "T7.2",
+      "spec": "tasks/T7.2_cross_language_contract_test.md",
+      "skills": "eurorig-worker,ponytail,caveman,senior-self-review",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\.toolchain\\qa-python\\Scripts\\python.exe' -m unittest discover -s tools/europe -p 'test_*.py' -q; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test')\"",
+      "commit_message": "T7.2: add cross-language Rust<->Python<->Java Pack v3 & Android FTS4 golden contract test",
+      "max_turns": 35,
+      "run_budget": 900
+    }
+  ]
+}
