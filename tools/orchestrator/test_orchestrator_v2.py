@@ -104,7 +104,8 @@ class RunWorkerDeviceVerifyTests(unittest.TestCase):
 
         with patch('subprocess.run', side_effect=fake_run):
             code, receipt = run_worker(str(self.spec), str(self.repo),
-                                       verify=str(self.pass_py), device_verify=str(self.fail_py))
+                                       verify=f'"{sys.executable}" "{self.pass_py}"',
+                                       device_verify=f'"{sys.executable}" "{self.fail_py}"')
         self.assertEqual(code, 1)
         self.assertIsNotNone(receipt)
         self.assertFalse(receipt['passed'])

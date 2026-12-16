@@ -98,8 +98,11 @@ class CrossLanguageContractTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        try:
+            cls.exe = build_europe.locate_eurorig_pack()
+        except FileNotFoundError as exc:
+            raise unittest.SkipTest(str(exc))
         cls.tmp = Path(tempfile.mkdtemp(prefix="eurocontract_"))
-        cls.exe = build_europe.locate_eurorig_pack()
         cls.regions_cfg = schema.load_regions()
         ro = next(r for r in cls.regions_cfg["regions"] if r["id"] == "ro")
         cls.ro_bbox_str = ",".join(str(x) for x in ro["bbox"])
