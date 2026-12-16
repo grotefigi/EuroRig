@@ -97,9 +97,9 @@
       "deps": [
         "T1.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-094259_T2.1_multi_region_store.json"
     },
     {
       "id": "T2.2",
@@ -156,7 +156,7 @@
         "T0.3"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit dc377f4)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-093823_T3.1_europe_country_rules.json"
     },
     {
