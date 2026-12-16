@@ -4,11 +4,38 @@ import json
 import os
 import shutil
 import subprocess
+import sys as _sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+_orch_dir = str(Path(__file__).resolve().parent)
+if _orch_dir not in _sys.path:
+    _sys.path.insert(0, _orch_dir)
+import graphify_context as _graphify_mod
+
 _GIT_EXE = None
+
+
+def parse_review_verdict(output):
+    """Parse a local diff review output into (approved: bool, findings: str).
+
+    Returns (False, findings) ONLY when an explicit VERDICT: BLOCK line is present;
+    otherwise approves so reviewer hiccups never deadlock a passing build.
+    """
+    text = output or ''
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    blocked = False
+    for ln in lines:
+        norm = ln.upper().replace(' ', '')
+        if 'VERDICT:BLOCK' in norm or 'VERDICTBLOCK' in norm:
+            blocked = True
+        elif 'VERDICT:APPROVE' in norm or 'VERDICTAPPROVE' in norm:
+            blocked = False
+    if not blocked:
+        return (True, '')
+    findings = [ln for ln in lines if 'verdict' not in ln.lower()]
+    return (False, '\n'.join(findings) if findings else 'Reviewer blocked with no details.')
 
 
 def _git_exe():
@@ -80,7 +107,8 @@ def _git(repo, *args):
 
 def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_budget=900,
                verify=None, receipt_dir='.orchestrator/receipts', allow_dirty=False,
-               rollback_on_fail=False, dry_run=False, skills=None):
+               rollback_on_fail=False, dry_run=False, skills=None,
+               device_verify=None, local_review=False, graphify_context=True):
     spec = Path(spec_path)
     repo = Path(repo_path)
     if not spec.is_file():
@@ -98,8 +126,8 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
                 print('  ' + path)
             return (2, None)
 
-    cmd = build_hermes_cmd(spec, repo, model, max_turns, run_budget, skills)
     if dry_run:
+        cmd = build_hermes_cmd(spec, repo, model, max_turns, run_budget, skills)
         print('DRY RUN command:')
         print(' '.join(cmd))
         return (0, None)
@@ -117,6 +145,19 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
     log_path = receipt_dir / (ts + '_' + spec.stem + '.log')
     receipt_path = receipt_dir / (ts + '_' + spec.stem + '.json')
 
+    query_path = spec
+    if graphify_context:
+        try:
+            spec_text = spec.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            spec_text = ''
+        ctx = _graphify_mod.build_graphify_context(spec_text, str(repo / 'graphify-out' / 'graph.json'))
+        if ctx:
+            enriched_path = receipt_dir / (ts + '_' + spec.stem + '_enriched.md')
+            enriched_path.write_text(spec_text + '\n\n' + ctx, encoding='utf-8')
+            query_path = enriched_path
+
+    cmd = build_hermes_cmd(query_path, repo, model, max_turns, run_budget, skills)
     hermes_result = subprocess.run(cmd, cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, encoding='utf-8', errors='replace',
                                    env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
@@ -132,10 +173,50 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
         log_parts.append('\n=== verify command ===\n' + verify)
         log_parts.append(verify_output)
 
+    passed = hermes_result.returncode == 0 and verify_rc in (None, 0)
+
+    device_verify_exit_code = None
+    device_verify_tail = ''
+    if device_verify and passed:
+        dev_result = subprocess.run(device_verify, shell=True, cwd=repo, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+        device_verify_exit_code = dev_result.returncode
+        device_verify_tail = dev_result.stdout or ''
+        log_parts.append('\n=== device verify command ===\n' + device_verify)
+        log_parts.append(device_verify_tail)
+        if device_verify_exit_code != 0:
+            passed = False
+            verify_output = (verify_output + '\n' + device_verify_tail).strip()
+
+    review_verdict = None
+    review_notes = ''
+    if local_review and passed:
+        diff_text = _git(repo, 'diff')
+        capped = diff_text.encode('utf-8', errors='replace')[:24576].decode('utf-8', errors='replace')
+        review_path = receipt_dir / (ts + '_' + spec.stem + '_review.md')
+        try:
+            spec_text = spec.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            spec_text = ''
+        review_path.write_text(spec_text + '\n\n## Git Diff\n```\n' + capped + '\n```', encoding='utf-8')
+        review_cmd = ['hermes', 'chat', '--query-file', str(review_path), '--oneshot',
+                      '-m', model, '-s', 'senior-self-review,caveman',
+                      '--max-turns', '6', '--run-budget', '180', '--no-restore-cwd']
+        rev_result = subprocess.run(review_cmd, cwd=repo, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+        review_output = rev_result.stdout or ''
+        log_parts.append('\n=== local diff review ===\n' + review_output)
+        approved, findings = parse_review_verdict(review_output)
+        if approved:
+            review_verdict = 'APPROVE'
+        else:
+            review_verdict = 'BLOCK'
+            review_notes = findings
+            passed = False
+            verify_output = (verify_output + '\n=== Review BLOCKED ===\n' + findings).strip()
+
     with open(log_path, 'w', encoding='utf-8') as stream:
         stream.write('\n'.join(log_parts))
-
-    passed = hermes_result.returncode == 0 and verify_rc in (None, 0)
 
     diff_stat = _git(repo, 'diff', '--stat')
     changed_files = _git(repo, 'status', '--short')
@@ -171,6 +252,10 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
         'verify_tail': verify_tail,
         'log_path': str(log_path),
         'receipt_path': str(receipt_path),
+        'device_verify_exit_code': device_verify_exit_code,
+        'device_verify_tail': device_verify_tail,
+        'review_verdict': review_verdict,
+        'review_notes': review_notes,
     }
     with open(receipt_path, 'w', encoding='utf-8') as stream:
         json.dump(receipt, stream, ensure_ascii=False, indent=2)
@@ -180,6 +265,8 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
     print('Duration: ' + str(duration_sec) + 's')
     print('Hermes exit code: ' + str(hermes_result.returncode))
     print('Verify exit code: ' + (str(verify_rc) if verify_rc is not None else 'not run'))
+    print('Device verify exit code: ' + (str(device_verify_exit_code) if device_verify_exit_code is not None else 'not run'))
+    print('Review verdict: ' + (review_verdict or 'not run'))
     print('Changed files: ' + str(changed_count))
     if diff_stat:
         print('Diff stat:')
@@ -202,10 +289,14 @@ def main():
     parser.add_argument('--rollback-on-fail', action='store_true', help='Restore repo state on failure')
     parser.add_argument('--dry-run', action='store_true', help='Validate and print the hermes command without running it')
     parser.add_argument('--skills', default=None, help='Optional comma-separated Hermes skills to pass via -s')
+    parser.add_argument('--device-verify', default=None, help='Optional secondary verification command (e.g. adb instrument) run only after verify passes')
+    parser.add_argument('--local-review', action='store_true', help='Run a clean 0-history local diff review via hermes chat after passing checks')
+    parser.add_argument('--no-graphify-context', action='store_true', help='Disable Graphify pre-context injection into the worker query')
     args = parser.parse_args()
     code, _ = run_worker(args.spec, args.repo, args.model, args.max_turns, args.run_budget,
                           args.verify, args.receipt_dir, args.allow_dirty, args.rollback_on_fail, args.dry_run,
-                          args.skills)
+                          args.skills, device_verify=args.device_verify, local_review=args.local_review,
+                          graphify_context=not args.no_graphify_context)
     raise SystemExit(code)
 
 
