@@ -202,7 +202,7 @@
         "T2.5"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 978c441)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-101041_T4.1_state_architecture.json"
     },
     {
@@ -212,9 +212,9 @@
       "deps": [
         "T4.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-101322_T4.2_3d_camera_and_tunnel_dead_reckoning.json"
     },
     {
       "id": "T4.3",

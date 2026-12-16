@@ -14,6 +14,8 @@ import org.eurorig.routing.Truck;
 import org.eurorig.routing.MapCamera;
 import org.eurorig.routing.Router;
 import org.eurorig.routing.RouteSection;
+import org.eurorig.routing.NavigationCamera3D;
+import org.eurorig.routing.NavigationData;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLng;
@@ -78,6 +80,10 @@ final class RoadMapView extends FrameLayout {
     private Graph graph;
     private Router.Route route;
     private boolean following;
+    /** 3D heading-up cab camera toggle; north-up flat when false or when browsing. */
+    private boolean headingUp3D=true;
+    /** Last smoothed compass bearing, so each frame interpolates from the previous one. */
+    private double smoothedBearing=Double.NaN;
     private long manualZoomUntil;
     private double latitude=45.9432, longitude=24.9668;
     private double zoomLevel=6.5;
@@ -451,6 +457,9 @@ final class RoadMapView extends FrameLayout {
     }
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
     boolean following() { return following; }
+    /** Toggle the 3D heading-up cab camera; north-up flat when false. */
+    void setHeadingUp3D(boolean value) { headingUp3D=value; if(map!=null&&following)updatePosition(); }
+    boolean isHeadingUp3D() { return headingUp3D; }
     boolean ready(){return map!=null&&style!=null;}
     void locate(double lat,double lon) {
         following=true;manualZoomUntil=0;
@@ -474,15 +483,25 @@ final class RoadMapView extends FrameLayout {
     }
     void updatePosition() {
         positionVehicle();if(map==null||!freshPosition()||!Double.isFinite(Store.lat)||!Double.isFinite(Store.lon))return;
-        drawRoute();if(!following)return;
-        double bearing=!NavigationSettings.get(getContext()).northUp&&Double.isFinite(Store.bearing)?Store.bearing:0;
+        drawRoute();
         org.maplibre.android.camera.CameraPosition current=map.getCameraPosition();
-        double tilt=perspective()?50:0;
-        double zoom=current.zoom;if(NavigationSettings.get(getContext()).autozoom&&(Store.navigating||Store.simulating)&&Store.progressRoute==route&&android.os.SystemClock.elapsedRealtime()>=manualZoomUntil)zoom=org.eurorig.routing.NavigationCamera.zoom(route,Store.travelled,Store.speed);
-        if(Math.abs(current.target.getLatitude()-Store.lat)<1e-9
-                &&Math.abs(current.target.getLongitude()-Store.lon)<1e-9
+        if(!following){
+            // Browsing: keep the map north-up and flat, without yanking the driver's pan.
+            if(Math.abs(current.bearing)<.001&&Math.abs(current.tilt)<.001)return;
+            map.easeCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(current).padding(padding[0],padding[1],padding[2],padding[3]).bearing(0).tilt(0).build()),500,false);
+            return;
+        }
+        boolean activeGuidance=(Store.navigating||Store.simulating)&&Store.progressRoute==route;
+        NavigationCamera3D.Mode mode=headingUp3D?NavigationCamera3D.Mode.HEADING_UP_3D:NavigationCamera3D.Mode.NORTH_UP_2D;
+        double metresToNextManeuver=-1;
+        if(activeGuidance&&route!=null)for(NavigationData.Event event:route.navigation.events){if(event.metres>=Store.travelled){metresToNextManeuver=event.metres-Store.travelled;break;}}
+        NavigationCamera3D.Pose pose=NavigationCamera3D.compute(mode,Store.lat,Store.lon,smoothedBearing,Double.isFinite(Store.bearing)?Store.bearing:0,Double.isFinite(Store.speed)?Store.speed:0,metresToNextManeuver);
+        smoothedBearing=pose.bearing;
+        double bearing=pose.bearing,tilt=pose.tilt,zoom=pose.zoom;
+        if(Math.abs(current.target.getLatitude()-pose.lat)<1e-9
+                &&Math.abs(current.target.getLongitude()-pose.lon)<1e-9
                 &&Math.abs(current.bearing-bearing)<.001&&Math.abs(current.tilt-tilt)<.001&&Math.abs(current.zoom-zoom)<.01)return;
-        map.easeCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(current).padding(padding[0],padding[1],padding[2],padding[3]).target(new LatLng(Store.lat,Store.lon)).zoom(zoom).bearing(bearing).tilt(tilt).build()),Store.simulating?200:500,false);
+        map.easeCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(current).padding(padding[0],padding[1],padding[2],padding[3]).target(new LatLng(pose.lat,pose.lon)).zoom(zoom).bearing(bearing).tilt(tilt).build()),Store.simulating?200:500,false);
     }
     void restoreCamera(RoadMapView old) {
         if(old==null)return;restoring=old.map!=null&&old.style!=null;latitude=old.latitude;longitude=old.longitude;zoomLevel=old.zoomLevel;following=old.following;savedBearing=old.savedBearing;
