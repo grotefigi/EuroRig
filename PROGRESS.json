@@ -63,7 +63,7 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 7cc62aa)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-105203_T1.5c_build_europe_live_fixes.json"
     },
     {

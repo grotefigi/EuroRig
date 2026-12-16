@@ -12,6 +12,7 @@ import org.eurorig.routing.Graph;
 import org.eurorig.routing.Geo;
 import org.eurorig.routing.Truck;
 import org.eurorig.routing.MapCamera;
+import org.eurorig.routing.MultiRegionStyleComposer;
 import org.eurorig.routing.Router;
 import org.eurorig.routing.RouteSection;
 import org.eurorig.routing.NavigationCamera3D;
@@ -120,13 +121,22 @@ final class RoadMapView extends FrameLayout {
     }
     private void onMap(MapLibreMap ready) {
         map=ready;if(disposed)return;requestHighRefresh(view);map.getUiSettings().setCompassEnabled(false);map.getUiSettings().setLogoEnabled(false);map.getUiSettings().setAttributionEnabled(false);applyViewport();
-        if (sharedTiles==null) ensureTiles(getContext());
+        // Pack v3 installs render straight from native pmtiles:// archives composed per installed country.
+        RegionStore v3Store = Store.regionStore != null ? Store.regionStore : new RegionStore(getContext());
+        List<MultiRegionStyleComposer.PackSource> v3Sources = MultiRegionMapSources.packSources(v3Store);
         String styleJson=readStyle();
-        if(sharedTiles==null)styleJson="{\"version\":8,\"name\":\"EuroRig local roads\",\"sources\":{},\"layers\":[{\"id\":\"bg\",\"type\":\"background\",\"paint\":{\"background-color\":\""+(night?"#000000":"#e7e4d5")+"\"}}]}";
-        if (styleJson==null) return;
-        styleJson=styleJson.replace("__TILE_URL__",
-                sharedTiles==null?"http://127.0.0.1:1/tiles/{z}/{x}/{y}.pbf"
-                        :sharedTiles.tileUrl());
+        if(!v3Sources.isEmpty()){
+            // Never fall back to the blank sources:{} background when Pack v3 PMTiles are installed.
+            if(styleJson==null)styleJson="{\"version\":8,\"name\":\"EuroRig local roads\",\"sources\":{\"omt\":{\"type\":\"vector\",\"url\":\""+v3Sources.get(0).pmtilesUri()+"\"}},\"layers\":[{\"id\":\"bg\",\"type\":\"background\",\"paint\":{\"background-color\":\""+(night?"#000000":"#e7e4d5")+"\"}}]}";
+            styleJson=MultiRegionStyleComposer.compose(styleJson,v3Sources);
+        } else {
+            if(sharedTiles==null)ensureTiles(getContext());
+            if(sharedTiles==null)styleJson="{\"version\":8,\"name\":\"EuroRig local roads\",\"sources\":{},\"layers\":[{\"id\":\"bg\",\"type\":\"background\",\"paint\":{\"background-color\":\""+(night?"#000000":"#e7e4d5")+"\"}}]}";
+            if (styleJson==null) return;
+            styleJson=styleJson.replace("__TILE_URL__",
+                    sharedTiles==null?"http://127.0.0.1:1/tiles/{z}/{x}/{y}.pbf"
+                            :sharedTiles.tileUrl());
+        }
         map.addOnMapClickListener(point->{
             if (parkingOverlay!=null&&parkingTap!=null) {
                 android.graphics.PointF screen=map.getProjection().toScreenLocation(point);
@@ -162,7 +172,7 @@ final class RoadMapView extends FrameLayout {
             if(disposed)return;style=loaded;labels=new NativeMapLabels(style,night);parkingOverlay=new ParkingOverlay(style,night);applyParking();
             // Pack v3 installs render straight from native pmtiles:// files with GPU truck filters;
             // the legacy romania.mbtiles loopback path stays untouched when nothing is installed.
-            try { MultiRegionMapSources.applyRegionalSources(style,new RegionStore(getContext()),Store.truck,night); }
+            try { MultiRegionMapSources.applyRegionalSources(style,v3Store,Store.truck,night); }
             catch (RuntimeException failed) { android.util.Log.w("EuroRigMap","Regional pmtiles sources unavailable",failed); }
             applyViewport();preferencesChanged();drawRoute();if(restoring)applySavedCamera();else if(route!=null)fitRoute(route);else if(graph!=null)fit();refreshBase();positionVehicle();buildingMode();
         });
