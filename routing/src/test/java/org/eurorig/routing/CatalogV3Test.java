@@ -40,6 +40,32 @@ public class CatalogV3Test {
         assertEquals(List.of("ro", "hu", "at"), catalog.regions.stream().map(region -> region.id).toList());
     }
 
+    @Test public void parsesRustMakeCatalogGoldenFixtureExactKeys() {
+        // Golden fixture in the exact shape emitted by Rust `eurorig-pack make-catalog`.
+        String golden = "{\"format\":3,\"build_id\":\"2026-12-16\",\"base_url\":\"https://packs.eurorig.example.com/maps-v3\","
+                + "\"generated_at\":\"2024-01-01T00:00:00Z\","
+                + "\"base_pack\":{\"id\":\"europe-base\",\"name\":\"Europe Base\",\"url\":\"https://packs.eurorig.example.com/maps-v3/europe-base.eurorig3\",\"sha256\":\"" + repeat('a', 64) + "\",\"size_bytes\":1048576},"
+                + "\"regions\":[{\"id\":\"ro\",\"name\":\"Romania\",\"url\":\"https://packs.eurorig.example.com/maps-v3/ro.eurorig3\",\"sha256\":\"" + repeat('b', 64) + "\",\"size_bytes\":524288}]}";
+        CatalogV3 catalog = CatalogV3.parse(golden);
+        assertEquals(3, catalog.format);
+        assertEquals("2026-12-16", catalog.buildId);
+        assertEquals("https://packs.eurorig.example.com/maps-v3", catalog.baseUrl);
+        assertEquals("2024-01-01T00:00:00Z", catalog.generatedAt);
+        assertEquals("europe-base", catalog.basePack.id);
+        assertEquals("Europe Base", catalog.basePack.name);
+        assertTrue(catalog.basePack.url.startsWith("https://"));
+        assertEquals(repeat('a', 64), catalog.basePack.sha256);
+        assertEquals(1048576L, catalog.basePack.sizeBytes);
+        assertTrue(catalog.basePack.isBase);
+        // regions: exactly one entry, no europe-base duplicate, no Russia.
+        assertEquals(List.of("ro"), catalog.regions.stream().map(region -> region.id).toList());
+        CatalogV3.PackEntry ro = catalog.regions.get(0);
+        assertEquals("Romania", ro.name);
+        assertEquals("https://packs.eurorig.example.com/maps-v3/ro.eurorig3", ro.url);
+        assertEquals(repeat('b', 64), ro.sha256);
+        assertEquals(524288L, ro.sizeBytes);
+    }
+
     @Test public void rejectsWrongFormat() {
         try {
             CatalogV3.parse(validCatalog().replace("\"format\":3", "\"format\":2"));
