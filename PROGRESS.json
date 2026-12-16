@@ -40,9 +40,9 @@
       "phase": 1,
       "title": "Pack v3 Specification & Schema",
       "deps": [],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-091752_T1.1_pack_v3_schema.json"
     },
     {
       "id": "T1.2",

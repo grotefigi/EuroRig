@@ -1,0 +1,1 @@
+"""EuroRig Pack v3 specification package."""

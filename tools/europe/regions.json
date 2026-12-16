@@ -1,0 +1,840 @@
+{
+  "version": 3,
+  "coverage": "europe-excluding-russia",
+  "base_pack_id": "europe-base",
+  "regions": [
+    {
+      "id": "de-north",
+      "name": "Germany North",
+      "country_code": "DE",
+      "bbox": [
+        53.5,
+        6.8,
+        55.05,
+        14.8
+      ],
+      "neighbors": [
+        "dk",
+        "pl-west",
+        "nl",
+        "be",
+        "de-south"
+      ]
+    },
+    {
+      "id": "de-south",
+      "name": "Germany South",
+      "country_code": "DE",
+      "bbox": [
+        47.25,
+        5.85,
+        53.5,
+        15.05
+      ],
+      "neighbors": [
+        "de-north",
+        "nl",
+        "be",
+        "lu",
+        "ch",
+        "at",
+        "cz",
+        "pl-west",
+        "fr-north"
+      ]
+    },
+    {
+      "id": "fr-north",
+      "name": "France North",
+      "country_code": "FR",
+      "bbox": [
+        47.45,
+        -4.8,
+        51.1,
+        8.25
+      ],
+      "neighbors": [
+        "be",
+        "lu",
+        "de-south",
+        "ch",
+        "fr-south"
+      ]
+    },
+    {
+      "id": "fr-south",
+      "name": "France South",
+      "country_code": "FR",
+      "bbox": [
+        42.3,
+        -1.8,
+        47.45,
+        7.7
+      ],
+      "neighbors": [
+        "fr-north",
+        "ch",
+        "it-north",
+        "ad",
+        "mc",
+        "es-north"
+      ]
+    },
+    {
+      "id": "it-north",
+      "name": "Italy North",
+      "country_code": "IT",
+      "bbox": [
+        44.05,
+        6.6,
+        47.1,
+        13.85
+      ],
+      "neighbors": [
+        "fr-south",
+        "ch",
+        "at",
+        "si",
+        "it-south"
+      ]
+    },
+    {
+      "id": "it-south",
+      "name": "Italy South",
+      "country_code": "IT",
+      "bbox": [
+        36.65,
+        11.8,
+        44.05,
+        18.55
+      ],
+      "neighbors": [
+        "it-north"
+      ]
+    },
+    {
+      "id": "es-north",
+      "name": "Spain North",
+      "country_code": "ES",
+      "bbox": [
+        41.65,
+        -9.3,
+        43.8,
+        3.35
+      ],
+      "neighbors": [
+        "pt",
+        "fr-south",
+        "ad",
+        "es-south"
+      ]
+    },
+    {
+      "id": "es-south",
+      "name": "Spain South",
+      "country_code": "ES",
+      "bbox": [
+        36.0,
+        -7.4,
+        41.65,
+        -0.5
+      ],
+      "neighbors": [
+        "es-north",
+        "pt"
+      ]
+    },
+    {
+      "id": "pl-west",
+      "name": "Poland West",
+      "country_code": "PL",
+      "bbox": [
+        49.0,
+        14.1,
+        54.85,
+        19.3
+      ],
+      "neighbors": [
+        "de-north",
+        "cz",
+        "sk",
+        "pl-east",
+        "by",
+        "de-south"
+      ]
+    },
+    {
+      "id": "pl-east",
+      "name": "Poland East",
+      "country_code": "PL",
+      "bbox": [
+        49.0,
+        19.3,
+        54.85,
+        24.15
+      ],
+      "neighbors": [
+        "pl-west",
+        "lt",
+        "by",
+        "ua",
+        "sk"
+      ]
+    },
+    {
+      "id": "uk-north",
+      "name": "United Kingdom North",
+      "country_code": "GB",
+      "bbox": [
+        53.4,
+        -7.6,
+        58.7,
+        -1.5
+      ],
+      "neighbors": [
+        "uk-south",
+        "ie"
+      ]
+    },
+    {
+      "id": "uk-south",
+      "name": "United Kingdom South",
+      "country_code": "GB",
+      "bbox": [
+        49.85,
+        -6.4,
+        53.4,
+        1.75
+      ],
+      "neighbors": [
+        "uk-north",
+        "ie"
+      ]
+    },
+    {
+      "id": "ro",
+      "name": "Romania",
+      "country_code": "RO",
+      "bbox": [
+        43.6,
+        20.2,
+        48.3,
+        29.75
+      ],
+      "neighbors": [
+        "hu",
+        "bg",
+        "rs",
+        "ua",
+        "md"
+      ]
+    },
+    {
+      "id": "hu",
+      "name": "Hungary",
+      "country_code": "HU",
+      "bbox": [
+        45.75,
+        16.1,
+        48.6,
+        22.95
+      ],
+      "neighbors": [
+        "at",
+        "sk",
+        "ua",
+        "ro",
+        "rs",
+        "si",
+        "hr"
+      ]
+    },
+    {
+      "id": "at",
+      "name": "Austria",
+      "country_code": "AT",
+      "bbox": [
+        46.35,
+        9.5,
+        49.05,
+        17.05
+      ],
+      "neighbors": [
+        "de-south",
+        "cz",
+        "sk",
+        "hu",
+        "si",
+        "it-north",
+        "ch",
+        "li"
+      ]
+    },
+    {
+      "id": "md",
+      "name": "Moldova",
+      "country_code": "MD",
+      "bbox": [
+        45.45,
+        26.6,
+        48.5,
+        30.1
+      ],
+      "neighbors": [
+        "ro",
+        "ua"
+      ]
+    },
+    {
+      "id": "bg",
+      "name": "Bulgaria",
+      "country_code": "BG",
+      "bbox": [
+        41.25,
+        22.35,
+        44.25,
+        28.6
+      ],
+      "neighbors": [
+        "ro",
+        "gr",
+        "rs",
+        "mk",
+        "tr-west"
+      ]
+    },
+    {
+      "id": "cz",
+      "name": "Czechia",
+      "country_code": "CZ",
+      "bbox": [
+        48.55,
+        12.05,
+        51.05,
+        18.9
+      ],
+      "neighbors": [
+        "de-south",
+        "pl-west",
+        "sk",
+        "at"
+      ]
+    },
+    {
+      "id": "sk",
+      "name": "Slovakia",
+      "country_code": "SK",
+      "bbox": [
+        47.7,
+        16.8,
+        49.65,
+        22.6
+      ],
+      "neighbors": [
+        "cz",
+        "pl-east",
+        "ua",
+        "hu",
+        "at",
+        "pl-west"
+      ]
+    },
+    {
+      "id": "nl",
+      "name": "Netherlands",
+      "country_code": "NL",
+      "bbox": [
+        50.75,
+        3.3,
+        53.55,
+        7.25
+      ],
+      "neighbors": [
+        "de-north",
+        "be",
+        "de-south"
+      ]
+    },
+    {
+      "id": "be",
+      "name": "Belgium",
+      "country_code": "BE",
+      "bbox": [
+        49.45,
+        2.5,
+        51.55,
+        6.4
+      ],
+      "neighbors": [
+        "nl",
+        "lu",
+        "de-south",
+        "fr-north",
+        "de-north"
+      ]
+    },
+    {
+      "id": "lu",
+      "name": "Luxembourg",
+      "country_code": "LU",
+      "bbox": [
+        49.45,
+        5.7,
+        50.2,
+        6.55
+      ],
+      "neighbors": [
+        "be",
+        "fr-north",
+        "de-south"
+      ]
+    },
+    {
+      "id": "ch",
+      "name": "Switzerland",
+      "country_code": "CH",
+      "bbox": [
+        45.8,
+        5.95,
+        47.85,
+        10.5
+      ],
+      "neighbors": [
+        "fr-south",
+        "it-north",
+        "at",
+        "de-south",
+        "li",
+        "fr-north"
+      ]
+    },
+    {
+      "id": "li",
+      "name": "Liechtenstein",
+      "country_code": "LI",
+      "bbox": [
+        47.05,
+        9.45,
+        47.3,
+        9.65
+      ],
+      "neighbors": [
+        "at",
+        "ch"
+      ]
+    },
+    {
+      "id": "dk",
+      "name": "Denmark",
+      "country_code": "DK",
+      "bbox": [
+        54.55,
+        8.05,
+        57.75,
+        12.65
+      ],
+      "neighbors": [
+        "de-north"
+      ]
+    },
+    {
+      "id": "se",
+      "name": "Sweden",
+      "country_code": "SE",
+      "bbox": [
+        55.3,
+        11.1,
+        69.1,
+        23.6
+      ],
+      "neighbors": [
+        "no",
+        "fi"
+      ]
+    },
+    {
+      "id": "no",
+      "name": "Norway",
+      "country_code": "NO",
+      "bbox": [
+        57.95,
+        4.65,
+        71.0,
+        31.2
+      ],
+      "neighbors": [
+        "se",
+        "fi"
+      ]
+    },
+    {
+      "id": "fi",
+      "name": "Finland",
+      "country_code": "FI",
+      "bbox": [
+        59.75,
+        20.95,
+        70.1,
+        31.6
+      ],
+      "neighbors": [
+        "no",
+        "se",
+        "ee"
+      ]
+    },
+    {
+      "id": "pt",
+      "name": "Portugal",
+      "country_code": "PT",
+      "bbox": [
+        36.95,
+        -9.5,
+        42.2,
+        -6.15
+      ],
+      "neighbors": [
+        "es-north",
+        "es-south"
+      ]
+    },
+    {
+      "id": "ie",
+      "name": "Ireland",
+      "country_code": "IE",
+      "bbox": [
+        51.4,
+        -10.5,
+        55.4,
+        -6.0
+      ],
+      "neighbors": [
+        "uk-north",
+        "uk-south"
+      ]
+    },
+    {
+      "id": "gr",
+      "name": "Greece",
+      "country_code": "GR",
+      "bbox": [
+        34.8,
+        19.35,
+        41.75,
+        28.25
+      ],
+      "neighbors": [
+        "bg",
+        "mk",
+        "al",
+        "tr-west"
+      ]
+    },
+    {
+      "id": "hr",
+      "name": "Croatia",
+      "country_code": "HR",
+      "bbox": [
+        42.4,
+        13.45,
+        46.55,
+        19.45
+      ],
+      "neighbors": [
+        "si",
+        "hu",
+        "rs",
+        "ba",
+        "me"
+      ]
+    },
+    {
+      "id": "si",
+      "name": "Slovenia",
+      "country_code": "SI",
+      "bbox": [
+        45.4,
+        13.35,
+        46.9,
+        16.65
+      ],
+      "neighbors": [
+        "it-north",
+        "at",
+        "hu",
+        "hr"
+      ]
+    },
+    {
+      "id": "rs",
+      "name": "Serbia",
+      "country_code": "RS",
+      "bbox": [
+        42.2,
+        18.8,
+        46.2,
+        23.05
+      ],
+      "neighbors": [
+        "hu",
+        "ro",
+        "bg",
+        "mk",
+        "me",
+        "ba",
+        "hr",
+        "xk"
+      ]
+    },
+    {
+      "id": "ba",
+      "name": "Bosnia and Herzegovina",
+      "country_code": "BA",
+      "bbox": [
+        42.55,
+        15.7,
+        45.3,
+        19.65
+      ],
+      "neighbors": [
+        "hr",
+        "rs",
+        "me"
+      ]
+    },
+    {
+      "id": "me",
+      "name": "Montenegro",
+      "country_code": "ME",
+      "bbox": [
+        41.85,
+        18.45,
+        43.65,
+        20.4
+      ],
+      "neighbors": [
+        "rs",
+        "ba",
+        "al",
+        "xk",
+        "hr"
+      ]
+    },
+    {
+      "id": "mk",
+      "name": "North Macedonia",
+      "country_code": "MK",
+      "bbox": [
+        40.85,
+        20.45,
+        42.4,
+        23.05
+      ],
+      "neighbors": [
+        "gr",
+        "rs",
+        "bg",
+        "al",
+        "xk"
+      ]
+    },
+    {
+      "id": "al",
+      "name": "Albania",
+      "country_code": "AL",
+      "bbox": [
+        39.65,
+        19.25,
+        42.7,
+        21.1
+      ],
+      "neighbors": [
+        "gr",
+        "me",
+        "mk",
+        "xk"
+      ]
+    },
+    {
+      "id": "xk",
+      "name": "Kosovo",
+      "country_code": "XK",
+      "bbox": [
+        41.85,
+        19.95,
+        42.7,
+        21.8
+      ],
+      "neighbors": [
+        "rs",
+        "me",
+        "mk",
+        "al"
+      ]
+    },
+    {
+      "id": "lt",
+      "name": "Lithuania",
+      "country_code": "LT",
+      "bbox": [
+        53.85,
+        20.95,
+        56.45,
+        26.85
+      ],
+      "neighbors": [
+        "lv",
+        "by",
+        "pl-east"
+      ]
+    },
+    {
+      "id": "lv",
+      "name": "Latvia",
+      "country_code": "LV",
+      "bbox": [
+        55.65,
+        20.95,
+        58.1,
+        28.25
+      ],
+      "neighbors": [
+        "lt",
+        "ee",
+        "by"
+      ]
+    },
+    {
+      "id": "ee",
+      "name": "Estonia",
+      "country_code": "EE",
+      "bbox": [
+        57.5,
+        23.4,
+        59.65,
+        28.2
+      ],
+      "neighbors": [
+        "lv",
+        "fi"
+      ]
+    },
+    {
+      "id": "ua",
+      "name": "Ukraine",
+      "country_code": "UA",
+      "bbox": [
+        44.35,
+        22.1,
+        52.4,
+        40.25
+      ],
+      "neighbors": [
+        "pl-east",
+        "by",
+        "ro",
+        "md",
+        "hu",
+        "sk"
+      ]
+    },
+    {
+      "id": "by",
+      "name": "Belarus",
+      "country_code": "BY",
+      "bbox": [
+        51.25,
+        23.15,
+        56.2,
+        32.75
+      ],
+      "neighbors": [
+        "pl-west",
+        "pl-east",
+        "lt",
+        "lv",
+        "ua"
+      ]
+    },
+    {
+      "id": "cy",
+      "name": "Cyprus",
+      "country_code": "CY",
+      "bbox": [
+        34.5,
+        32.25,
+        35.7,
+        34.6
+      ],
+      "neighbors": []
+    },
+    {
+      "id": "mt",
+      "name": "Malta",
+      "country_code": "MT",
+      "bbox": [
+        35.8,
+        14.2,
+        36.1,
+        14.6
+      ],
+      "neighbors": []
+    },
+    {
+      "id": "is",
+      "name": "Iceland",
+      "country_code": "IS",
+      "bbox": [
+        63.3,
+        -24.6,
+        66.6,
+        -13.4
+      ],
+      "neighbors": []
+    },
+    {
+      "id": "ad",
+      "name": "Andorra",
+      "country_code": "AD",
+      "bbox": [
+        42.45,
+        1.4,
+        42.7,
+        1.8
+      ],
+      "neighbors": [
+        "fr-south",
+        "es-north"
+      ]
+    },
+    {
+      "id": "mc",
+      "name": "Monaco",
+      "country_code": "MC",
+      "bbox": [
+        43.72,
+        7.4,
+        43.79,
+        7.46
+      ],
+      "neighbors": [
+        "fr-south"
+      ]
+    },
+    {
+      "id": "tr-west",
+      "name": "Turkey West (Thrace)",
+      "country_code": "TR",
+      "bbox": [
+        40.0,
+        25.9,
+        42.4,
+        29.95
+      ],
+      "neighbors": [
+        "gr",
+        "bg"
+      ]
+    }
+  ]
+}
