@@ -1,0 +1,57 @@
+# EuroRig Planetiler custom vector tile profile - truck layers for z8-z14.
+# Invoked by tools/europe/build_europe.py with the official Planetiler JAR (JDK 21).
+# Source of truth for the two custom vector layers shipped inside every .eurorig3 pack:
+#   - truck_restrictions: lines & points carrying physical HGV limits and access rules.
+#   - truck_poi:          points for truck parking, rest areas, fuel, weighbridges, borders, ferries.
+
+profile:
+  name: eurorig-truck
+  version: 3
+  coverage: europe-excluding-russia
+  zoom_range: [8, 14]
+
+layers:
+  truck_restrictions:
+    geometry: [line, point]
+    min_zoom: 8
+    max_zoom: 14
+    fields:
+      maxheight:   {type: double, unit: metres, source_tag: "maxheight"}
+      maxwidth:    {type: double, unit: metres, source_tag: "maxwidth"}
+      maxlength:   {type: double, unit: metres, source_tag: "maxlength"}
+      maxweight:   {type: double, unit: tonnes, source_tag: "maxweight"}
+      maxaxleload: {type: double, unit: tonnes, source_tag: "maxaxleload"}
+      hgv:         {type: string, source_tag: "hgv"}
+      adr_tunnel:  {type: int, enum: [0, 2, 3, 4, 5, 9], source_tag: "adr:tunnel"}
+      hazmat:      {type: bitmask, bits: [general, water, explosives], source_tags: ["hazmat:general", "hazmat:water", "hazmat:explosives"]}
+      uncertain:   {type: bool, derived: "any tag key ending in :conditional with value containing 'no', or access=conditional"}
+    rules:
+      - include_when: "highway exists AND (maxheight OR maxwidth OR maxlength OR maxweight OR maxaxleload OR adr:tunnel OR hazmat:* OR access=conditional OR oneway=-1)"
+        never_weaken_existing_osm_limits: true
+
+  truck_poi:
+    geometry: [point]
+    min_zoom: 8
+    max_zoom: 14
+    fields:
+      category:      {type: string, enum: [truck_parking, rest_area, truck_fuel, weighbridge, border_crossing, ferry_terminal]}
+      name:          {type: string, source_tag: "name"}
+      hgv:           {type: string, source_tag: "hgv"}
+      capacity:      {type: int, source_tag: "capacity"}
+      fee:           {type: string, source_tag: "fee"}
+      opening_hours: {type: string, source_tag: "opening_hours"}
+    rules:
+      - include_when: "amenity=parking AND hgv in [yes, designated, official]"
+        category: truck_parking
+      - include_when: "parking=truck OR truck=yes"
+        category: truck_parking
+      - include_when: "highway in [services, rest_area]"
+        category: rest_area
+      - include_when: "amenity=fuel AND (hgv in [yes, designated] OR fuel:HGV_diesel=yes OR fuel:adblue=yes)"
+        category: truck_fuel
+      - include_when: "amenity=weighbridge"
+        category: weighbridge
+      - include_when: "barrier=border_control"
+        category: border_crossing
+      - include_when: "amenity=ferry_terminal"
+        category: ferry_terminal

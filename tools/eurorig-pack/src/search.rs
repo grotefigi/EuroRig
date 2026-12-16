@@ -1,6 +1,5 @@
 use anyhow::{bail, Result};
 use osmpbf::{Element, ElementReader};
-use rayon::prelude::*;
 use rusqlite::{params, Connection};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -55,7 +54,6 @@ pub struct SearchHit {
 // Intermediate representation for ways awaiting coordinate resolution in pass 2.
 #[derive(Debug, Clone)]
 struct SearchableWay {
-    way_id: i64,
     name: String,
     label: String,
     category: String,
@@ -314,7 +312,6 @@ pub fn build_search(
                         if !refs.is_empty() {
                             let ref_node_id = refs[refs.len() / 2];
                             local_ways.push(SearchableWay {
-                                way_id: w.id(),
                                 name: tag_str(&tags, "name").unwrap_or("").to_string(),
                                 label: if category == "address" { address_label(&tags) } else { way_label(&tags, &category) },
                                 category,

@@ -1,0 +1,54 @@
+{
+  "name": "phase2-finish-and-phase3",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T2.5",
+      "spec": "tasks/T2.5_scalable_continental_router.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T2.5: add scalable continental NativeRouter with shared tile_dir, 30km pruning cutoff and WayRulesDatabase",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T2.3",
+      "spec": "tasks/T2.3_gpu_truck_style_layers.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T2.3: add GPU truck_poi layers and live truck restriction filter updates in MapLibre",
+      "max_turns": 40,
+      "run_budget": 1200
+    },
+    {
+      "id": "T3.2",
+      "spec": "tasks/T3.2_full_truck_euro_adr_model.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T3.2: extend Truck and VehicleProfiles with combination type, trailers and Euro LEZ class",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T3.3",
+      "spec": "tasks/T3.3_multistop_alternatives.md",
+      "skills": "eurorig-worker,ponytail,caveman",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test')\"",
+      "commit_message": "T3.3: add bounded ordered multi-stop alternatives and whole-trip comparison",
+      "max_turns": 40,
+      "run_budget": 1200
+    },
+    {
+      "id": "T3.4",
+      "spec": "tasks/T3.4_europe_corridor_suite.md",
+      "skills": "eurorig-worker,ponytail,caveman",
+      "verify": "powershell -NoProfile -Command \"python -m unittest discover -s tools/europe -p 'test_*.py' -v; if ($LASTEXITCODE -ne 0) { exit 1 }; python tools/europe/corridor_suite.py --schema-only\"",
+      "commit_message": "T3.4: add 100-corridor European truck regression corpus and CI suite",
+      "max_turns": 45,
+      "run_budget": 1200
+    }
+  ]
+}

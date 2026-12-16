@@ -62,9 +62,9 @@
       "deps": [
         "T1.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-093447_T1.3_planetiler_and_corridor_builder.json"
     },
     {
       "id": "T1.4",

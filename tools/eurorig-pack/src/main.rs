@@ -168,7 +168,10 @@ fn main() -> Result<()> {
             } else {
                 println!("Results for '{}' ({} hits):", query_text, hits.len());
                 for h in &hits {
-                    println!("  [{}] {} (lat={}, lon={}) - {}", h.category, h.label, h.lat, h.lon, h.name);
+                    println!(
+                        "  [{}] {} (lat={}, lon={}) - {} (id={}, rank={})",
+                        h.category, h.label, h.lat, h.lon, h.name, h.id, h.rank
+                    );
                 }
             }
         },

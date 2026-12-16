@@ -1,6 +1,5 @@
 use anyhow::{bail, Result};
 use osmpbf::{Element, ElementReader};
-use rayon::prelude::*;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -254,8 +253,32 @@ pub fn extract_way_rule(
         }
     }
     
-    if tags.get("oneway").map(|v| v.to_lowercase() == "yes").unwrap_or(false) {
-        flags |= FLAG_ONEWAY_FWD;
+    // oneway handling: yes/1/true -> forward-only; -1 -> reverse-only (FLAG_ONEWAY_BWD)
+    if let Some(ow) = tags.get("oneway") {
+        let owv = ow.trim().to_lowercase();
+        if owv == "yes" || owv == "1" || owv == "true" {
+            flags |= FLAG_ONEWAY_FWD;
+            has_restriction = true;
+        } else if owv == "-1" || owv == "-true" {
+            flags |= FLAG_ONEWAY_BWD;
+            has_restriction = true;
+        }
+    }
+
+    // Conditional access tags (OSM convention: <key>:conditional="no @ (...)")
+    // mark the way as conditionally restricted for HGVs -> ACCESS_CONDITIONAL + FLAG_UNCERTAIN.
+    for (key, val) in tags.iter() {
+        if key.ends_with(":conditional") && val.to_lowercase().contains("no") {
+            access_kind = ACCESS_CONDITIONAL;
+            flags |= FLAG_UNCERTAIN;
+            has_restriction = true;
+        }
+    }
+
+    // access=conditional itself also marks conditional HGV access.
+    if tags.get("access").map(|v| v.trim().to_lowercase() == "conditional").unwrap_or(false) {
+        access_kind = ACCESS_CONDITIONAL;
+        flags |= FLAG_UNCERTAIN;
         has_restriction = true;
     }
     
@@ -568,6 +591,50 @@ mod tests {
         assert_eq!(rule.adr_tunnel, ADR_C);
         assert!(rule.hazmat_mask & HAZMAT_WATER != 0);
         assert!(rule.hazmat_mask & HAZMAT_EXPLOSIVES == 0);
+    }
+
+    #[test]
+    fn test_oneway_minus_one_sets_bwd_flag() {
+        let mut tags = HashMap::new();
+        tags.insert("highway".to_string(), "primary".to_string());
+        tags.insert("oneway".to_string(), "-1".to_string());
+
+        let rule = extract_way_rule(777, &tags, None, "osm").expect("should produce rule");
+        assert!(rule.flags & FLAG_ONEWAY_BWD != 0, "oneway=-1 must set FLAG_ONEWAY_BWD");
+        assert_eq!(rule.flags & FLAG_ONEWAY_FWD, 0, "oneway=-1 must not set FLAG_ONEWAY_FWD");
+    }
+
+    #[test]
+    fn test_oneway_yes_sets_fwd_flag() {
+        let mut tags = HashMap::new();
+        tags.insert("highway".to_string(), "primary".to_string());
+        tags.insert("oneway".to_string(), "yes".to_string());
+
+        let rule = extract_way_rule(778, &tags, None, "osm").expect("should produce rule");
+        assert!(rule.flags & FLAG_ONEWAY_FWD != 0, "oneway=yes must set FLAG_ONEWAY_FWD");
+        assert_eq!(rule.flags & FLAG_ONEWAY_BWD, 0);
+    }
+
+    #[test]
+    fn test_hgv_conditional_sets_access_conditional_and_uncertain() {
+        let mut tags = HashMap::new();
+        tags.insert("highway".to_string(), "primary".to_string());
+        tags.insert("hgv:conditional".to_string(), "no @ (Mo-Fr 08:00-18:00)".to_string());
+
+        let rule = extract_way_rule(888, &tags, None, "osm").expect("should produce rule");
+        assert_eq!(rule.access_kind, ACCESS_CONDITIONAL);
+        assert!(rule.flags & FLAG_UNCERTAIN != 0, "conditional access must set FLAG_UNCERTAIN");
+    }
+
+    #[test]
+    fn test_access_conditional_tag() {
+        let mut tags = HashMap::new();
+        tags.insert("highway".to_string(), "residential".to_string());
+        tags.insert("access".to_string(), "conditional".to_string());
+
+        let rule = extract_way_rule(999, &tags, None, "osm").expect("should produce rule");
+        assert_eq!(rule.access_kind, ACCESS_CONDITIONAL);
+        assert!(rule.flags & FLAG_UNCERTAIN != 0);
     }
 
     #[test]
