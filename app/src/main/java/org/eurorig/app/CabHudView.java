@@ -22,6 +22,8 @@ import org.eurorig.routing.DrivingTimeTracker;
  */
 final class CabHudView extends LinearLayout {
     private final TextView speedValue, limitValue, countryBadge, tollPill, breakTimer, breakDetail, banWarning, truckChip;
+    /** Collapsed together with its trailing divider when both country badges are idle. */
+    private android.view.View countryColumn,countryDivider;
     private final Button cameraToggle, markButton;
     Runnable onToggleCamera, onMarkRestriction;
 
@@ -48,8 +50,9 @@ final class CabHudView extends LinearLayout {
 
         addWeightedCell(1.3f, speedValue, limitValue);
         addDivider();
-        addWeightedCell(0.7f, countryBadge, tollPill);
-        addDivider();
+        countryColumn=weightedCell(0.7f,countryBadge,tollPill);
+        addView(countryColumn,countryColumn.getLayoutParams());
+        countryDivider=addDivider();
         addWeightedCell(1.1f, breakTimer, breakDetail);
         addDivider();
         addWeightedCell(0.9f, truckChip);
@@ -132,13 +135,21 @@ final class CabHudView extends LinearLayout {
         return params;
     }
 
-    private void addDivider() {
+    private android.view.View addDivider() {
         android.view.View line = new android.view.View(getContext());
         line.setBackgroundColor(0xff37474f);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(1), dp(40));
         params.leftMargin = dp(6);
         params.rightMargin = dp(6);
         addView(line, params);
+        return line;
+    }
+
+    /** Zero empty gap in the top HUD bar while idle: collapse the country cell and its divider together. */
+    private void updateCountrySlotVisibility() {
+        boolean idle = countryBadge.getVisibility() == GONE && tollPill.getVisibility() == GONE;
+        countryColumn.setVisibility(idle ? GONE : VISIBLE);
+        countryDivider.setVisibility(idle ? GONE : VISIBLE);
     }
 
     /** Refresh every HUD element from the latest routing snapshot and EC 561 state. */
@@ -153,6 +164,7 @@ final class CabHudView extends LinearLayout {
             banWarning.setVisibility(GONE);
             updateBreakTimer(urgency, remainingContinuousSec);
             cameraToggle.setText(is3D ? "2D" : "3D");
+            updateCountrySlotVisibility();
             return;
         }
         speedValue.setText(snapshot.currentSpeedKmh + " km/h");
@@ -175,6 +187,7 @@ final class CabHudView extends LinearLayout {
         }
         updateBreakTimer(urgency, remainingContinuousSec);
         cameraToggle.setText(is3D ? "2D" : "3D");
+        updateCountrySlotVisibility();
     }
 
     private void updateBreakTimer(DrivingTimeTracker.Urgency urgency, long remainingContinuousSec) {

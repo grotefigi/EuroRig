@@ -102,12 +102,15 @@ final class AllEuropeV3Checks {
         // 2. Live multi-country FTS4 search against real OSM places
         List<SearchQuery.Hit> roHits;
         List<SearchQuery.Hit> huHits;
+        List<SearchQuery.Hit> viewportLabels;
         try (FederatedSearch search = new FederatedSearch(store.installedSearchDbs())) {
             roHits = search.search("Bucuresti", null, 44.43, 26.10, 5);
             huHits = search.search("Budapest", null, 47.50, 19.04, 5);
+            viewportLabels = search.visiblePlaces(43.6, 16.1, 48.6, 29.75, 6.0, 24);
         }
         require(!roHits.isEmpty(), "Live FTS4 search for 'Bucuresti' must return hits");
         require(!huHits.isEmpty(), "Live FTS4 search for 'Budapest' must return hits");
+        require(viewportLabels.size() >= 5, "Live viewport city labels must be non-empty at zoom 6.0 across installed packs, got " + viewportLabels.size());
 
         // 3. Multi-region PMTiles style composition
         List<MultiRegionStyleComposer.PackSource> pmtiles = MultiRegionMapSources.packSources(store);

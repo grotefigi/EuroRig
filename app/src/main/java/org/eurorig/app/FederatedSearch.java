@@ -156,7 +156,8 @@ public final class FederatedSearch implements AutoCloseable {
      */
     public List<SearchQuery.Hit> visiblePlaces(double south, double west, double north, double east, double zoom, int limit) {
         String categories;
-        if (zoom < 7.5) categories = "'city'";
+        // Continental scales must still surface towns: 'city' alone is sparse across a whole viewport.
+        if (zoom < 7.5) categories = "'city','town'";
         else if (zoom < 10.5) categories = "'city','town'";
         else categories = "'city','town','village','truck_parking','rest_area','truck_fuel','weighbridge','border_crossing'";
         int perDb = Math.max(1, limit);

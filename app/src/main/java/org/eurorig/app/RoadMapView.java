@@ -202,7 +202,9 @@ final class RoadMapView extends FrameLayout {
     void setGraph(Graph graph) {
         if(this.graph==graph){refreshBase();return;}
         this.graph=graph;
+        // Pack v3 has no DisplayDatabase labels: force a fresh federated label query on every graph switch.
         this.route=null;baseGraph=null;baseLoading=false;baseGeneration++;
+        labelSearchSource=null;baseDatabase=null;
         if (graph==null) return;
         if (style!=null) {if(!restoring)fit();refreshBase();}
     }
@@ -580,7 +582,8 @@ final class RoadMapView extends FrameLayout {
             }
             final FeatureCollection poiCollection=FeatureCollection.fromFeatures(poiFeatures.toArray(new Feature[0]));
             final ArrayList<Graph.Node> labelNodes=federatedNames;
-            post(()->{if(disposed||token!=baseGeneration)return;baseLoading=false;if(db!=Store.display){refreshBase();return;}baseDatabase=db;baseGraph=source;baseSouth=s;baseNorth=n;baseWest=w;baseEast=e;basePixels=pixels;for(int i=0;i<3;i++)applyBaseLayer("local-roads-"+i,collections[i],i,!detailed);if(labels!=null){if(db==null&&search!=null){labels.update(labelNodes);labelSearchSource=search;labelZoom=zoomAtSchedule;labelSouth=s;labelNorth=n;labelWest=w;labelEast=e;}else labels.update(names);}applyLiveTruckPois(poiCollection);refreshBase();});
+            android.util.Log.i("EuroRigMap","Pack v3 labels="+labelNodes.size()+" pois="+poiFeatures.size()+" zoom="+zoomAtSchedule);
+            post(()->{if(disposed||token!=baseGeneration)return;baseLoading=false;if(db!=Store.display){refreshBase();return;}baseDatabase=db;baseGraph=source;baseSouth=s;baseNorth=n;baseWest=w;baseEast=e;basePixels=pixels;for(int i=0;i<3;i++)applyBaseLayer("local-roads-"+i,collections[i],i,!detailed);if(labels!=null){if(db==null&&search!=null){labels.update(labelNodes);labelSearchSource=search;labelZoom=zoomAtSchedule;labelSouth=s;labelNorth=n;labelWest=w;labelEast=e;}else labels.update(names);}applyLiveTruckPois(poiCollection);if(db==null&&search==null)postDelayed(()->{if(!disposed&&token==baseGeneration)refreshBase();},4000);refreshBase();});
         }catch(RuntimeException failure){post(()->{if(!disposed&&token==baseGeneration){baseLoading=false;baseGraph=null;android.util.Log.w("EuroRigMap","Local map query failed",failure);}});}});
     }
     /** Color-coded live truck POI circles from the installed search.sqlite databases. */
