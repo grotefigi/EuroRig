@@ -364,11 +364,17 @@ def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None, java_path=Non
         sd = Path(sources_dir)
         cmd.append(f"--download-dir={sd}")
         for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
-                            ("natural_earth_vector.sqlite.zip", "--natural_earth_path"),
                             ("lake_centerline.shp.zip", "--lake_centerlines_path")):
             candidate = sd / fname
             if candidate.is_file():
                 cmd.append(f"{flag}={candidate}")
+        ne_dir = sd / "natural_earth"
+        ne_dir.mkdir(parents=True, exist_ok=True)
+        cmd.append(f"--natural_earth_path={ne_dir}")
+        # Planetiler 0.10+ expects 22 Natural Earth shapefiles in --natural_earth_path;
+        # enable --download once if they are not cached yet, then stay 100% offline.
+        if not (ne_dir / "ne_10m_admin_0_countries.shp").is_file():
+            cmd.append("--download")
     run_cmd(cmd)
 
 
@@ -506,11 +512,11 @@ def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, tes
                 if sources_dir:
                     cmd += f" --download-dir={sources_dir}"
                     for fname, flag in (("water-polygons-split-3857.zip", "--water_polygons_path"),
-                                         ("natural_earth_vector.sqlite.zip", "--natural_earth_path"),
                                          ("lake_centerline.shp.zip", "--lake_centerlines_path")):
                         p = Path(sources_dir) / fname
                         if p.exists():
                             cmd += f" {flag}={p}"
+                    cmd += f" --natural_earth_path={Path(sources_dir) / 'natural_earth'}"
             except FileNotFoundError as exc:
                 cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force --maxzoom=14 --nodemap-type=array ({exc})"
             steps.append({"name": f"planetiler[{Path(dest).stem}]", "command": cmd})
