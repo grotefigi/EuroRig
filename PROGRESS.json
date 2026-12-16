@@ -285,7 +285,7 @@
         "T5.2"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 556a2c5)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-103345_T5.3_europe_map_manager_and_v3_wiring.json"
     },
     {
@@ -297,9 +297,9 @@
         "T4.5",
         "T5.3"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-104213_T5.4_preview_device_and_soak_tests.json"
     }
   ]
 }
