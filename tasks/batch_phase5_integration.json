@@ -1,0 +1,36 @@
+{
+  "name": "phase5-live-ui-and-device-suite",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,ponytail,caveman",
+  "max_retries": 1,
+  "auto_commit": true,
+  "tasks": [
+    {
+      "id": "T5.1",
+      "spec": "tasks/T5.1_eu_nap_live_aggregator.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"python -m unittest discover -s services/eu-live -p 'test_*.py' -v; if ($LASTEXITCODE -ne 0) { exit 1 }; & 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
+      "commit_message": "T5.1: add free EU NAP/DATEX II aggregator and offline-first LiveOverlayClient",
+      "max_turns": 45,
+      "run_budget": 1200
+    },
+    {
+      "id": "T5.3",
+      "spec": "tasks/T5.3_europe_map_manager_and_v3_wiring.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug',':app:assembleDebugAndroidTest')\"",
+      "commit_message": "T5.3: wire Pack v3 RegionStore, FederatedSearch, EuropeMapManagerUi and CabHudView into live app",
+      "max_turns": 50,
+      "run_budget": 1500
+    },
+    {
+      "id": "T5.4",
+      "spec": "tasks/T5.4_preview_device_and_soak_tests.md",
+      "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug',':app:assembleDebugAndroidTest')\"",
+      "commit_message": "T5.4: add AllEuropeV3Checks Android instrumentation qualification suite",
+      "max_turns": 45,
+      "run_budget": 1200
+    }
+  ]
+}
