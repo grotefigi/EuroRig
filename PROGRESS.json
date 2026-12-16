@@ -133,7 +133,7 @@
         "T2.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit ec79a44)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-094932_T2.4_federated_fts5_search.json"
     },
     {
@@ -144,9 +144,9 @@
         "T1.5",
         "T2.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095240_T2.5_scalable_continental_router.json"
     },
     {
       "id": "T3.1",

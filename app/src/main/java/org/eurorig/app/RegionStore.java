@@ -94,6 +94,11 @@ public final class RegionStore {
         return result;
     }
 
+    /** Catalog region ids needed for route points that no installed region covers. */
+    public synchronized List<String> missingRegionsForPoints(List<double[]> latLonPoints, List<RegionTileIndex.RegionBbox> catalogRegions) {
+        return index.missingRegionsForPoints(latLonPoints, catalogRegions);
+    }
+
     /**
      * Streams a `.eurorig3` ZIP into a staging directory, verifies it against its manifest, extracts
      * tiles into the shared tree, registers the pack and persists the index atomically. On any

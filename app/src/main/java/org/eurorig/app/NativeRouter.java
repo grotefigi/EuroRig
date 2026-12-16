@@ -80,6 +80,42 @@ final class NativeRouter implements AutoCloseable {
             engine=new Valhalla(file.getAbsolutePath());
         }catch(JSONException|RuntimeException e){throw new IOException("Offline engine could not initialize: "+e.getMessage(),e);}
     }
+    private RegionStore regionStore;
+    private WayRulesDatabase sidecar;
+
+    /** Pack v3 routing over the shared tile tree of every installed country pack. */
+    NativeRouter(Context context,RegionStore store) throws IOException {
+        if(!store.isReadyForRouting())throw new IOException("Installed packs are not ready for routing. Install europe-base and at least one country pack.");
+        File shared=store.sharedTileDir();
+        if(!shared.isDirectory())throw new IOException("Shared Valhalla tile directory is missing: "+shared.getAbsolutePath());
+        regionStore=store;
+        countryOptions=new CountryRouteOptions(context);
+        maneuverLanguage=instructionLanguage(context.getSharedPreferences("settings",0).getInt("voice_language",0));
+        try(InputStream in=context.getAssets().open("valhalla-default.json")) {
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+            while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);
+            JSONObject config=new JSONObject(bytes.toString("UTF-8"));
+            JSONObject mj=config.getJSONObject("mjolnir");
+            for(String key:new String[]{"tile_url","traffic_extract","admin","timezone","landmarks","transit_dir","transit_feeds_dir"})mj.remove(key);
+            // tile_dir replaces the legacy single extract: one shared tree serves all installed regions.
+            mj.remove("tile_extract");
+            mj.put("tile_dir",shared.getAbsolutePath());
+            mj.put("max_cache_size",64*1024*1024);
+            config.getJSONObject("service_limits").put("allow_hard_exclusions",true)
+                .put("max_distance_disable_hierarchy_culling",35_000);
+            config.getJSONObject("service_limits").getJSONObject("trace").put("max_distance",5_000_000).put("max_shape",500000);
+            File file=new File(shared.getParentFile(),"device-config-v3.json");
+            Files.write(file.toPath(),config.toString().getBytes(StandardCharsets.UTF_8));
+            engine=new Valhalla(file.getAbsolutePath());
+        }catch(JSONException|RuntimeException e){throw new IOException("Offline engine could not initialize: "+e.getMessage(),e);}
+        try{sidecar=new WayRulesDatabase(store.installedWayRulesDbs());}
+        catch(RuntimeException unavailable){android.util.Log.w("NativeRouter","way_rules sidecar unavailable",unavailable);sidecar=null;}
+    }
+    /** Catalog country ids whose territory the requested points fall outside of installed regions. */
+    List<String> missingRegionsFor(List<double[]> points,List<RegionTileIndex.RegionBbox> catalog){
+        if(regionStore==null)return Collections.emptyList();
+        return regionStore.missingRegionsForPoints(points,catalog);
+    }
     static JSONObject request(double lat,double lon,double endLat,double endLon,Truck t) throws JSONException {
         return request(lat,lon,endLat,endLon,t,null,false);
     }
@@ -97,7 +133,7 @@ final class NativeRouter implements AutoCloseable {
             .put("weight",t.weight).put("axle_load",t.axleWeight).put("hazmat",t.hazmat).put("axle_count",t.axles).put("top_speed",t.topSpeed)
             .put("exclude_tolls",t.avoidTolls).put("exclude_ferries",t.avoidFerries).put("exclude_unpaved",t.avoidUnpaved)
             .put("ignore_restrictions",false).put("ignore_access",false).put("ignore_oneways",false);
-        if(mode==RoutingMode.SHORTEST||delivery)truck.put("shortest",true).put("disable_hierarchy_pruning",true).put("maneuver_penalty",0).put("low_class_penalty",0);
+        if(mode==RoutingMode.SHORTEST||delivery){truck.put("shortest",true);if(ContinentalRoutingPolicy.shouldDisableHierarchyPruning(lat,lon,endLat,endLon,mode,delivery))truck.put("disable_hierarchy_pruning",true);truck.put("maneuver_penalty",0).put("low_class_penalty",0);}
         else if(mode==RoutingMode.EASIEST)truck.put("maneuver_penalty",2000).put("low_class_penalty",500).put("use_highways",.7);
         // Low-class penalties of 30000 with factor 30 priced the only legal alternative out of
         // existence on short approaches, and Valhalla answered with a zero-length trip rather than a
@@ -182,7 +218,9 @@ final class NativeRouter implements AutoCloseable {
         if(countryPreferences==null&&NavigationSettings.current!=null&&NavigationSettings.current.avoidHighways)query.getJSONObject("costing_options").getJSONObject("truck").put("exclude_highways",true);
         JSONArray excluded=new JSONArray();JSONObject candidate=null;
         if(seedExclusion!=null)excluded.put(new JSONObject().put("lat",seedExclusion[0]).put("lon",seedExclusion[1]));
-        for(int attempt=0;attempt<12;attempt++){
+        // Long continental corridors get more audit attempts, but always bounded: never unbounded.
+        int attemptLimit=(display==null&&sidecar!=null)?ContinentalRoutingPolicy.maxAuditRetries(Geo.distance(lat,lon,endLat,endLon)):12;
+        for(int attempt=0;attempt<attemptLimit;attempt++){
             if(excluded.length()>0)query.put("exclude_locations",excluded);
             JSONObject response;
             android.util.Log.i("RouteQuery",runId+" "+query.toString());
@@ -199,7 +237,43 @@ final class NativeRouter implements AutoCloseable {
                         +". The routing engine could not calculate another candidate.",engineFailure);
                 throw new IllegalStateException("Routing engine could not calculate another candidate: "+engineFailure.getMessage(),engineFailure);
             }
-            if(display==null||!display.restrictionEvidence){if(countryPreferences!=null&&countryPreferences.active())throw new IllegalStateException("Country route options require a map with restriction and administrative data");plan.response=response;break;}
+            if(display==null||!display.restrictionEvidence){
+                if(countryPreferences!=null&&countryPreferences.active())throw new IllegalStateException("Country route options require a map with restriction and administrative data");
+                // No DisplayDatabase: audit the traced edges against the regional way_rules sidecars.
+                // Violated edges are excluded and the route replanned, bounded by maxAuditRetries;
+                // a fail-closed refusal replaces an unauditable acceptance.
+                if(sidecar!=null){
+                    JSONObject leg=joinLegs(response.getJSONObject("trip").getJSONArray("legs"));
+                    List<Graph.Node> geometry=decode(leg.getString("shape"));
+                    if(leg.getJSONObject("summary").getDouble("length")<0.001)
+                        throw new IllegalStateException("No verified truck route found. The routing engine could not calculate a usable alternative.");
+                    JSONObject trace=new JSONObject().put("encoded_polyline",leg.getString("shape")).put("shape_format","polyline6").put("shape_match","edge_walk").put("costing","truck")
+                        .put("costing_options",traceCosting(query))
+                        .put("filters",new JSONObject().put("action","include").put("attributes",new JSONArray().put("edge.way_id")));
+                    JSONArray traced=traceLegs(response.getJSONObject("trip").getJSONArray("legs"),trace,null);
+                    HashSet<Long> ways=new HashSet<>();for(int i=0;i<traced.length();i++)ways.add(traced.getJSONObject(i).getLong("way_id"));
+                    Map<Long,ContinentalRoutingPolicy.SidecarRule> rules=sidecar.rulesFor(ways);
+                    String rejection=null;long rejectedWay=-1;int rejectBegin=-1,rejectEnd=-1;
+                    for(int i=0;i<traced.length();i++){
+                        JSONObject edge=traced.getJSONObject(i);long way=edge.getLong("way_id");
+                        ContinentalRoutingPolicy.SidecarRule rule=rules.get(way);
+                        if(rule==null)continue;
+                        String hard=rule.hardViolation(truck);
+                        if(hard!=null){rejection=hard+" on way "+way;rejectedWay=way;rejectBegin=edge.optInt("begin_shape_index",-1);rejectEnd=edge.optInt("end_shape_index",-1);break;}
+                    }
+                    if(rejection!=null){
+                        plan.failure=rejection;lastRejection=rejection;
+                        int begin=Math.max(0,Math.min(rejectBegin,geometry.size()-1));
+                        int end=Math.max(begin+1,Math.min(rejectEnd<0?begin:rejectEnd,geometry.size()-1));
+                        Graph.Node a=geometry.get(begin),b=geometry.get(end);
+                        excluded.put(new JSONObject().put("lat",(a.lat+b.lat)/2).put("lon",(a.lon+b.lon)/2));
+                        android.util.Log.i("SidecarAudit",runId+" attempt "+(attempt+1)+" rejected at way "+rejectedWay+": "+rejection);
+                        if(attempt>=attemptLimit-1)throw new IllegalStateException("No lawful truck route found within the audit limit: "+rejection);
+                        continue;
+                    }
+                }
+                plan.response=response;break;
+            }
             JSONArray originalLegs=response.getJSONObject("trip").getJSONArray("legs");
             if(originalLegs.length()==0)throw new IllegalStateException("Routing engine returned no ordered-stop legs");
             JSONObject leg=joinLegs(originalLegs);
@@ -231,7 +305,7 @@ final class NativeRouter implements AutoCloseable {
                 // The engine can reset history at a stop. Replan the whole trip and audit its
                 // joined trace again; access declarations never waive a prohibited turn.
                 plan.failure=turns.failure;lastRejection=turns.failure;
-                if(attempt==11)throw new IllegalStateException("No verified route found within the search limit: "+turns.failure);
+                if(attempt>=attemptLimit-1)throw new IllegalStateException("No verified route found within the search limit: "+turns.failure);
                 JSONObject edge=traced.getJSONObject(turns.blockedEdge);
                 int begin=edge.getInt("begin_shape_index"),end=edge.getInt("end_shape_index");
                 Graph.Node a=geometry.get(begin),b=geometry.get(Math.min(end,begin+1));
@@ -334,7 +408,7 @@ final class NativeRouter implements AutoCloseable {
             }
             plan.failure=failure;
             if(originHard||destinationHard){plan.originHard=originHard;plan.destinationHard=destinationHard;return plan;}
-            if(attempt==11)throw new IllegalStateException("No verified route found within the search limit: "+failure);
+            if(attempt>=attemptLimit-1)throw new IllegalStateException("No verified route found within the search limit: "+failure);
         }
         return plan;
     }
@@ -841,5 +915,5 @@ final class NativeRouter implements AutoCloseable {
         }while(b>=32);
         return (value&1)!=0?~(value>>1):value>>1;
     }
-    public void close(){engine.close();}
+    public void close(){engine.close();if(sidecar!=null)try{sidecar.close();}catch(RuntimeException ignored){}}
 }
