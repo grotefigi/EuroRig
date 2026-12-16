@@ -70,6 +70,8 @@ public final class ContinentalRoutingPolicy {
                 if (adrTunnel == 9) return "ADR tunnel category is not mapped for this load";
                 if (adrTunnel >= 2 && adrTunnel <= truck.tunnelCode) return "ADR tunnel category prohibited for this load";
             }
+            // Low Emission Zones: an unknown emission class fails any active zone, fail-closed.
+            if (lezEuro > 0 && !truck.meetsEmissionZone(lezEuro)) return "Low Emission Zone requires Euro " + lezEuro;
             return null;
         }
     }

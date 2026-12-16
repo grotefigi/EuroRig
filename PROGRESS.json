@@ -121,7 +121,7 @@
         "T2.2"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit adde344)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095654_T2.3_gpu_truck_style_layers.json"
     },
     {
@@ -166,9 +166,9 @@
       "deps": [
         "T3.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095958_T3.2_full_truck_euro_adr_model.json"
     },
     {
       "id": "T3.3",
