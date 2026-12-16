@@ -63,7 +63,7 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit ea935c4)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-102446_T1.5b_fix_build_europe.json"
     },
     {
@@ -259,9 +259,9 @@
       "deps": [
         "T2.5"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-103205_T5.1_retry_1.json"
     },
     {
       "id": "T5.2",
