@@ -204,15 +204,34 @@ def locate_eurorig_pack():
         f"eurorig-pack binary not found at {release_exe} and not on PATH; run cargo build --release first")
 
 
-def locate_java():
-    """JDK 21 from .toolchain/jdk21 (globbed layout), falling back to PATH."""
+def locate_java(explicit_java=None):
+    """Prefer explicit --planetiler-java / PLANETILER_JAVA / JAVA25_HOME / local jdk25
+    (Planetiler 0.10+ requires Java 25+), falling back to .toolchain/jdk21 and PATH."""
+    if explicit_java:
+        p = Path(explicit_java)
+        if p.is_file():
+            return str(p)
+        raise FileNotFoundError(f"explicit --planetiler-java not found: {explicit_java}")
+    for env_var in ("PLANETILER_JAVA", "JAVA25_HOME"):
+        val = os.environ.get(env_var)
+        if val:
+            vp = Path(val)
+            if vp.is_file():
+                return str(vp)
+            for cand in sorted(vp.glob("**/bin/java.exe")) + sorted(vp.glob("**/bin/java")):
+                return str(cand)
+    for jdk25_root in (REPO_ROOT / ".toolchain" / "jdk25", Path(r"C:\AI\eurorig-maps\jdk25")):
+        if jdk25_root.is_dir():
+            cands = sorted(jdk25_root.glob("**/bin/java.exe")) + sorted(jdk25_root.glob("**/bin/java"))
+            if cands:
+                return str(cands[0])
     candidates = sorted(JDK21_HOME.glob("**/bin/java.exe")) if JDK21_HOME.is_dir() else []
     if candidates:
         return str(candidates[0])
     which = shutil.which("java")
     if which:
         return which
-    raise FileNotFoundError(f"JDK 21 java.exe not found under {JDK21_HOME} and no 'java' on PATH")
+    raise FileNotFoundError(f"Java runtime not found (checked JDK 25, {JDK21_HOME}, and PATH)")
 
 
 def find_planetiler_jar():
@@ -331,8 +350,8 @@ def scan_rules(pbf, out_db, build_id):
              "--build-id", build_id])
 
 
-def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None):
-    java = locate_java()
+def planetiler_build(pbf, out_pmtiles, jar_path, sources_dir=None, java_path=None):
+    java = locate_java(java_path)
     cmd = [java, "-Xmx8g", "-jar", str(jar_path),
            f"--osm-path={pbf}", f"--output={out_pmtiles}", "--force",
            "--maxzoom=14", "--nodemap-type=array"]
@@ -524,7 +543,9 @@ def main():
     parser.add_argument("--base-url", required=True, help="HTTPS base URL for catalog publication (NOT the Geofabrik source)")
     parser.add_argument("--jobs", type=int, default=4, help="parallel jobs for Rust/Valhalla steps")
     parser.add_argument("--planetiler-jar", default=None, help="path to planetiler.jar (required unless --skip-planetiler)")
+    parser.add_argument("--planetiler-java", default=None, help="path to Java 25+ executable for Planetiler")
     parser.add_argument("--planetiler-sources-dir", default=None, help="directory with pre-downloaded Planetiler static sources for fully offline builds")
+    parser.add_argument("--reuse-valhalla", action="store_true", help="skip Valhalla tile build if work/valhalla_tiles already contains tiles")
     parser.add_argument("--skip-planetiler", action="store_true", help="skip Planetiler JAR execution")
     parser.add_argument("--test-stub-pmtiles", action="store_true", help="write minimal stub .pmtiles (offline CI only)")
     parser.add_argument("--dry-run", action="store_true", help="print the exact step plan without executing")
@@ -572,7 +593,10 @@ def main():
         download_pbf(url, dest)
     unique_pbf_paths = [str(d) for d in dest_by_url.values()]
 
-    valhalla_build(unique_pbf_paths, work, args.jobs)
+    if args.reuse_valhalla and tiledir.is_dir() and any(tiledir.rglob("*.gph")):
+        print(f"[skip] reusing existing Valhalla tiles in {tiledir}", flush=True)
+    else:
+        valhalla_build(unique_pbf_paths, work, args.jobs)
     slice_tiles(tiledir, sliced, args.build_id, regions=None if args.all_europe else regions)
 
     # europe-base search: base-only scan per unique PBF, merged into one DB.
@@ -595,7 +619,7 @@ def main():
             write_stub_pmtiles(out)
         else:
             jar = Path(args.planetiler_jar) if args.planetiler_jar else Path(find_planetiler_jar())
-            planetiler_build(str(dest), str(out), str(jar), sources_dir=args.planetiler_sources_dir)
+            planetiler_build(str(dest), str(out), str(jar), sources_dir=args.planetiler_sources_dir, java_path=args.planetiler_java)
         pmtiles_by_url[url] = out
 
     for rid in regions:
