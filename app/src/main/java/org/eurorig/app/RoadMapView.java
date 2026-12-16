@@ -154,6 +154,10 @@ final class RoadMapView extends FrameLayout {
         });
         map.setStyle(new Style.Builder().fromJson(styleJson),loaded->{
             if(disposed)return;style=loaded;labels=new NativeMapLabels(style,night);parkingOverlay=new ParkingOverlay(style,night);applyParking();
+            // Pack v3 installs render straight from native pmtiles:// files with GPU truck filters;
+            // the legacy romania.mbtiles loopback path stays untouched when nothing is installed.
+            try { MultiRegionMapSources.applyRegionalSources(style,new RegionStore(getContext()),Store.truck,night); }
+            catch (RuntimeException failed) { android.util.Log.w("EuroRigMap","Regional pmtiles sources unavailable",failed); }
             applyViewport();preferencesChanged();drawRoute();if(restoring)applySavedCamera();else if(route!=null)fitRoute(route);else if(graph!=null)fit();refreshBase();positionVehicle();buildingMode();
         });
     }
@@ -247,6 +251,8 @@ final class RoadMapView extends FrameLayout {
                 &&paintedArrival==arrival)return;
         paintedStyle=style;paintedRoute=route;paintedTruck=Store.truck;paintedChoices=Store.routeChoices;paintedActive=active;
         paintedArrival=arrival;routePaintRevision++;
+        // Rebind the GPU truck-restriction filter to the current profile without rebuilding the style.
+        try { MultiRegionMapSources.updateTruckFilter(style,Store.truck); } catch (RuntimeException ignored) { }
         // Keep the chosen route geometry on the GPU for the trip. GPS/simulator ticks move
         // the marker and remaining-distance UI, rather than rebuilding a whole country trip.
         // One colour per classification the audit itself assigned to these edges, so the painted

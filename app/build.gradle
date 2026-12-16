@@ -22,5 +22,5 @@ android {
 dependencies {
     implementation project(':routing')
     implementation 'io.github.rallista:valhalla-mobile:0.6.3'
-    implementation 'org.maplibre.gl:android-sdk:11.5.0'
+    implementation 'org.maplibre.gl:android-sdk:11.8.0'
 }
