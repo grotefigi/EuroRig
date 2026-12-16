@@ -23,7 +23,7 @@ final class NativeMapLabels {
         SymbolLayer layer=new SymbolLayer(LAYER,SOURCE).withProperties(
             PropertyFactory.iconImage(Expression.get("label_image")),PropertyFactory.iconSize(.75f),
             PropertyFactory.iconAllowOverlap(false),PropertyFactory.iconIgnorePlacement(false),
-            PropertyFactory.iconPadding(new Float[]{4f,4f,4f,4f}),PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
+            PropertyFactory.iconPadding(4f),PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
             PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT));
         symbols=layer;style.addLayer(layer);
