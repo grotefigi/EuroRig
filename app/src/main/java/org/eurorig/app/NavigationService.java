@@ -22,9 +22,10 @@ public final class NavigationService extends Service implements LocationListener
     private TextToSpeech speech;
     private Context voiceContext;
     private Progress progress;
+    private CorridorMatcher corridor;
     private boolean offlineVoice, recalculating;
     private boolean speechFocusHeld;
-    private int offRouteFixes, generation, passedStops;
+    private int generation, passedStops;
     private List<Graph.Node> journeyStops=Collections.emptyList();
     private String lastSpoken="";
     private long lastSpeech;
@@ -105,6 +106,7 @@ public final class NavigationService extends Service implements LocationListener
         Store.guidanceStopper=this::stopForAuthorisation;
         journeyStops=new ArrayList<>(Store.route.waypoints);passedStops=0;
         progress=new Progress(Store.route);
+        corridor=new CorridorMatcher(routePolyline(Store.route));
         lastFix=SystemClock.elapsedRealtime();main.removeCallbacks(watchdog);main.postDelayed(watchdog,5000);
         main.removeCallbacks(authorisationCheck);main.postDelayed(authorisationCheck,1000);
         Store.guidance=getString(R.string.navigation_waiting_for_fresh_fix);
@@ -141,7 +143,7 @@ public final class NavigationService extends Service implements LocationListener
             .setOngoing(true).addAction(new Notification.Action.Builder(null,getString(R.string.navigation_stop),stop).build()).build();
     }
     public void onLocationChanged(Location l){
-        if(!Store.navigating||progress==null)return;
+        if(!Store.navigating||progress==null||corridor==null)return;
         // Re-checked on every fix: an authorization revoked mid-drive must stop guidance, not merely
         // stop being displayed.
         if(Store.route!=null&&Store.route.authorisationStale(Store.authorisationRevision(),Store.privateAccessPermission)){
@@ -158,11 +160,13 @@ public final class NavigationService extends Service implements LocationListener
             Store.guidance=ArrivalPresentation.text(this,Store.arrivalStatus());
             speak(ArrivalPresentation.text(voiceContext==null?this:voiceContext,Store.arrivalStatus()));stopSelf();return;
         }
-        if(fix.offRoute>70){
+        CorridorMatcher.MatchResult match=corridor.update(l.getLatitude(),l.getLongitude(),l.getBearing(),l.getSpeed(),l.getAccuracy(),SystemClock.elapsedRealtime());
+        if(match.offRoute){
             Store.guidance=getString(R.string.navigation_off_route);
-            if(++offRouteFixes>=3 && !recalculating)reroute();
+            // Calm rerouting: only after three consecutive diverging fixes, and never more often
+            // than once per 15 seconds (the matcher enforces the cooldown itself).
+            if(match.triggerReroute && !recalculating){corridor.markRerouteTriggered(SystemClock.elapsedRealtime());reroute();}
         } else {
-            offRouteFixes=0;
             String instruction=Store.route.instruction(fix.maneuver);
             Context speechLocale=voiceContext==null?this:voiceContext;
             Store.guidance=getString(R.string.navigation_guidance_distance_prefix,NavigationDistance.format(fix.toManeuver))+" "+instruction.toLowerCase(Locale.getDefault());
@@ -170,6 +174,16 @@ public final class NavigationService extends Service implements LocationListener
         }
         updateParking();
         getSystemService(NotificationManager.class).notify(1,notification(Store.guidance));
+    }
+    /** Route geometry as a node polyline for corridor matching; consecutive duplicate nodes are dropped. */
+    private static List<Graph.Node> routePolyline(Router.Route route){
+        List<Graph.Node> points=new ArrayList<>();
+        for(Graph.Edge e:route.edges){
+            Graph.Node from=route.graph.nodes[e.from],to=route.graph.nodes[e.to];
+            if(points.isEmpty()||points.get(points.size()-1).lat!=from.lat||points.get(points.size()-1).lon!=from.lon)points.add(from);
+            points.add(to);
+        }
+        return points;
     }
     private void reroute(){
         final Graph graph=Store.graph;final Truck truck=Store.truck;final int destination=Store.end;
@@ -186,7 +200,7 @@ public final class NavigationService extends Service implements LocationListener
                 main.post(()->{if(token==generation&&Store.navigating&&Store.route==previousRoute&&Store.truck==truck&&Store.mode==mode&&Store.deliveryAccess==delivery){
                     if(route.authorisationStale(Store.authorisationRevision(),Store.privateAccessPermission)){stopForAuthorisation();}
                     else{Store.travelled=0;Store.progressRoute=route;Store.route=route;Store.remaining=route.metres;
-                        journeyStops=stops;passedStops=0;Store.viaPoints.clear();Store.viaPoints.addAll(stops);Store.saveEndpoints(this);Store.saveInterruptedPassedStops(this,0);progress=new Progress(route);offRouteFixes=0;lastSpoken="";lastSpokenManeuver=-1;}
+                        journeyStops=stops;passedStops=0;Store.viaPoints.clear();Store.viaPoints.addAll(stops);Store.saveEndpoints(this);Store.saveInterruptedPassedStops(this,0);progress=new Progress(route);corridor=new CorridorMatcher(routePolyline(route));lastSpoken="";lastSpokenManeuver=-1;}
                 }recalculating=false;});
             }catch(RuntimeException e){main.post(()->{if(token==generation&&Store.navigating){Store.guidance=getString(R.string.navigation_reroute_unavailable);}recalculating=false;});}
         });
