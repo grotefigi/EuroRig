@@ -63,8 +63,8 @@
         "T1.1"
       ],
       "status": "done",
-      "note": "Batch task done (commit d1cdf01)",
-      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-093447_T1.3_planetiler_and_corridor_builder.json"
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-102446_T1.5b_fix_build_europe.json"
     },
     {
       "id": "T1.4",
@@ -249,7 +249,7 @@
         "T2.4"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 9f8f5ee)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-102203_T4.5_ec561_driving_time_and_driver_overrides.json"
     },
     {

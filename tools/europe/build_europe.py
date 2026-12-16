@@ -1,16 +1,19 @@
 """EuroRig v2 continental build pipeline runner (tools/europe/build_europe.py).
 
 Orchestrates a coherent multi-country EuroRig Pack v3 build:
-  Geofabrik PBF fetch -> ONE coherent Valhalla build across all selected PBFs
-  -> Rust eurorig-pack slice/search/scan/pack -> Planetiler .pmtiles -> catalog_v3.json.
+  Geofabrik PBF fetch (deduplicated per parent country) -> ONE coherent Valhalla
+  build across all unique parent-country PBFs -> Rust eurorig-pack slice/search/scan/pack
+  (europe-base + regions, real bboxes and country codes) -> Planetiler .pmtiles -> catalog_v3.json.
 
 Usage examples:
   python tools/europe/build_europe.py --regions ro,hu,at --work /tmp/eurobuild --dry-run
-  python tools/europe/build_europe.py --all-europe --work D:\\eurobuild --base-url https://packs.example.com
+  python tools/europe/build_europe.py --all-europe --work D:\\eurobuild --base-url https://packs.example.com --planetiler-jar D:\\tools\\planetiler.jar
 """
 import argparse
 import json
+import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import urllib.request
@@ -19,11 +22,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 EURIG_PACK_MANIFEST = REPO_ROOT / "tools" / "eurorig-pack" / "Cargo.toml"
+EURIG_PACK_RELEASE_DIR = REPO_ROOT / "tools" / "eurorig-pack" / "target" / "release"
 REGIONS_JSON = REPO_ROOT / "tools" / "europe" / "regions.json"
-PLANETILER_PROFILE = REPO_ROOT / "tools" / "europe" / "planetiler_truck.yml"
+VALHALLA_DEFAULT_CONFIG = REPO_ROOT / "app" / "src" / "main" / "assets" / "valhalla-default.json"
 JDK21_HOME = REPO_ROOT / ".toolchain" / "jdk21"
 
 # Geofabrik extract slugs for European countries (Russia excluded by design).
+# Subregions map to their parent country extract so ONE coherent Valhalla build
+# can consume them together and the shared PBF is downloaded exactly once.
 GEOFRIABK_SLUGS = {
     "ro": "europe/romania",
     "hu": "europe/hungary",
@@ -79,18 +85,30 @@ GEOFRIABK_SLUGS = {
 
 RUSSIA_SLUGS = {"ru", "russia"}
 
+# Strictly separate from --base-url (catalog publication URLs only).
+GEOFRIABK_BASE_URL = "https://download.geofabrik.de"
+
 
 def load_regions():
     with open(REGIONS_JSON, encoding="utf-8") as f:
         return json.load(f)
 
 
-def resolve_geofabrik_url(region_id, base_url):
+def region_def(regions_cfg, rid):
+    for r in regions_cfg["regions"]:
+        if r["id"].lower() == rid.strip().lower():
+            return r
+    available = ", ".join(r["id"] for r in regions_cfg["regions"])
+    raise ValueError(f"unknown region id '{rid}' (available in regions.json: {available})")
+
+
+def resolve_geofabrik_url(region_id, geofabrik_base=GEOFRIABK_BASE_URL):
     """Map a EuroRig region id to its Geofabrik PBF download URL.
 
-    Subregions (de-north, de-south, fr-north, ...) resolve to their parent
-    country extract so ONE coherent Valhalla build can consume them together.
-    Russia is rejected outright.
+    Emits the live `-latest.osm.pbf` extract (e.g. europe/romania-latest.osm.pbf).
+    Subregions (de-north, de-south, fr-north, ...) resolve to their parent country
+    extract so ONE coherent Valhalla build can consume them together and the shared
+    PBF is downloaded once. Russia is rejected outright.
     """
     rid = region_id.strip().lower()
     if rid in RUSSIA_SLUGS:
@@ -99,60 +117,98 @@ def resolve_geofabrik_url(region_id, base_url):
     if slug is None:
         available = ", ".join(sorted(GEOFRIABK_SLUGS))
         raise ValueError(f"unknown region id '{region_id}' (available Geofabrik slugs: {available})")
-    return f"{base_url.rstrip('/')}/{slug}.osm.pbf"
+    return f"{geofabrik_base.rstrip('/')}/{slug}-latest.osm.pbf"
 
 
-def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles):
-    """Return the exact ordered step list for this build (no execution)."""
-    steps = []
-    steps.append({
-        "name": "build-eurorig-pack",
-        "command": f"cargo build --release --manifest-path {EURIG_PACK_MANIFEST}",
-    })
-    pbf_paths = []
-    for rid in regions:
-        url = resolve_geofabrik_url(rid, base_url)
-        dest = Path(work_dir) / "pbf" / f"{rid}.osm.pbf"
-        steps.append({"name": f"download-pbf[{rid}]", "url": url, "dest": str(dest)})
-        pbf_paths.append(str(dest))
-
-    steps.append({
-        "name": "valhalla-build-admins",
-        "command": f"valhalla_build_admins --config valhalla_admins.json {' '.join(pbf_paths)}",
-        "note": "ONE coherent admin build across all selected PBFs simultaneously (pyvalhalla 3.6.3)",
-    })
-    steps.append({
-        "name": "valhalla-build-tiles",
-        "command": f"valhalla_build_tiles --config valhalla_tiles.json {' '.join(pbf_paths)} --output {Path(work_dir) / 'valhalla_tiles'}",
-        "note": "ONE coherent tile build across all selected PBFs simultaneously (pyvalhalla 3.6.3)",
-    })
-    steps.append({
-        "name": "slice-tiles",
-        "command": f"eurorig-pack slice-tiles --tile-dir {Path(work_dir) / 'valhalla_tiles'} --regions {REGIONS_JSON} --out-dir {Path(work_dir) / 'sliced'} --build-id {build_id} --buffer-deg 0.25",
-    })
-
-    region_ids = regions
-    for rid in region_ids:
-        pbf = Path(work_dir) / "pbf" / f"{rid}.osm.pbf"
-        steps.append({"name": f"build-search[{rid}]", "command": f"eurorig-pack build-search --in {pbf} --out {Path(work_dir) / 'sliced' / rid / 'search.sqlite'} --country {rid.upper()} --build-id {build_id}"})
-        steps.append({"name": f"scan-rules[{rid}]", "command": f"eurorig-pack scan-rules --in {pbf} --out {Path(work_dir) / 'sliced' / rid / 'way_rules.sqlite'} --build-id {build_id}"})
-        if skip_planetiler and test_stub_pmtiles:
-            steps.append({"name": f"planetiler-stub[{rid}]", "command": f"write minimal valid pmtiles stub to {Path(work_dir) / 'sliced' / rid / 'map.pmtiles'}"})
-        else:
-            java = JDK21_HOME / "bin" / "java.exe"
-            steps.append({"name": f"planetiler[{rid}]", "command": f"{java} -jar planetiler.jar --config {PLANETILER_PROFILE} --input {pbf} --output {Path(work_dir) / 'sliced' / rid / 'map.pmtiles'}"})
-        steps.append({"name": f"pack[{rid}]", "command": f"eurorig-pack pack --kind region --id {rid} --name {rid.upper()} --build-id {build_id} --osm-timestamp {date.today().isoformat()} --bbox 0,0,0,0 --routing-tar {Path(work_dir) / 'sliced' / rid / 'routing_tiles.tar'} --tiles-list {Path(work_dir) / 'sliced' / rid / 'tiles_list.json'} --map-pmtiles {Path(work_dir) / 'sliced' / rid / 'map.pmtiles'} --search-db {Path(work_dir) / 'sliced' / rid / 'search.sqlite'} --way-rules {Path(work_dir) / 'sliced' / rid / 'way_rules.sqlite'} --out {Path(work_dir) / 'dist' / f'{rid}.eurorig3'}"})
-
-    steps.append({
-        "name": "make-catalog",
-        "command": f"eurorig-pack make-catalog --build-id {build_id} --base-url {base_url} --base {Path(work_dir) / 'dist' / 'europe-base.eurorig3'} --regions-dir {Path(work_dir) / 'dist'} --regions-config {REGIONS_JSON} --out {Path(work_dir) / 'dist' / 'catalog_v3.json'}",
-    })
-    return steps
+def union_bbox(regions_cfg, region_ids):
+    """Real union bbox [south, west, north, east] of the selected regions."""
+    bboxes = [region_def(regions_cfg, rid)["bbox"] for rid in region_ids]
+    return [
+        min(b[0] for b in bboxes),
+        min(b[1] for b in bboxes),
+        max(b[2] for b in bboxes),
+        max(b[3] for b in bboxes),
+    ]
 
 
-def run_cmd(cmd, cwd=None):
+def generate_valhalla_config(work_dir, jobs):
+    """Load app/src/main/assets/valhalla-default.json and retarget it to this build.
+
+    Sets mjolnir.tile_dir/admin/timezone to the work dir, concurrency=jobs, and
+    removes tile_extract/tile_url/traffic_extract (no tar pre-extracts).
+    Returns the path of the written <work>/valhalla_config.json.
+    """
+    config = json.loads(VALHALLA_DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    mj = config["mjolnir"]
+    mj["tile_dir"] = str(Path(work_dir) / "tiles")
+    mj["admin"] = str(Path(work_dir) / "admins.sqlite")
+    mj["timezone"] = str(Path(work_dir) / "timezones.sqlite")
+    mj["concurrency"] = jobs
+    for key in ("tile_extract", "tile_url", "traffic_extract"):
+        mj.pop(key, None)
+    config_path = Path(work_dir) / "valhalla_config.json"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    return str(config_path)
+
+
+def locate_valhalla_binaries():
+    """Import the package as `valhalla` (pyvalhalla installs it under that name)."""
+    import valhalla  # noqa: F401 - ensures the package is installed
+    pkg_dir = Path(valhalla.__file__).parent
+    bin_dir = pkg_dir / "bin"
+    suffix = ".exe" if os.name == "nt" else ""
+    admins = bin_dir / f"valhalla_build_admins{suffix}"
+    tiles = bin_dir / f"valhalla_build_tiles{suffix}"
+    if not admins.is_file() or not tiles.is_file():
+        raise FileNotFoundError(f"valhalla native build tools missing under {bin_dir}")
+    return str(admins), str(tiles)
+
+
+def valhalla_env():
+    """Prepend the pyvalhalla.libs DLL directory to PATH (Windows wheels bundle dependent DLLs)."""
+    import valhalla
+    libs_dir = Path(valhalla.__file__).parent.parent / "pyvalhalla.libs"
+    env = os.environ.copy()
+    env["PATH"] = str(libs_dir) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def locate_eurorig_pack():
+    """Prefer the compiled Rust binary in target/release; fall back to PATH."""
+    exe_name = "eurorig-pack.exe" if os.name == "nt" else "eurorig-pack"
+    release_exe = EURIG_PACK_RELEASE_DIR / exe_name
+    if release_exe.is_file():
+        return str(release_exe)
+    which = shutil.which("eurorig-pack")
+    if which:
+        return which
+    raise FileNotFoundError(
+        f"eurorig-pack binary not found at {release_exe} and not on PATH; run cargo build --release first")
+
+
+def locate_java():
+    """JDK 21 from .toolchain/jdk21 (globbed layout), falling back to PATH."""
+    candidates = sorted(JDK21_HOME.glob("**/bin/java.exe")) if JDK21_HOME.is_dir() else []
+    if candidates:
+        return str(candidates[0])
+    which = shutil.which("java")
+    if which:
+        return which
+    raise FileNotFoundError(f"JDK 21 java.exe not found under {JDK21_HOME} and no 'java' on PATH")
+
+
+def find_planetiler_jar():
+    for candidate in (REPO_ROOT / "tools" / "europe" / "planetiler.jar", REPO_ROOT / "planetiler.jar"):
+        if candidate.is_file():
+            return str(candidate)
+    raise FileNotFoundError(
+        "planetiler.jar not found in the repo; pass --planetiler-jar <path> to the build")
+
+
+def run_cmd(cmd, env=None):
     print(f"[run] {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if result.returncode != 0:
         print(result.stdout)
         print(result.stderr, file=sys.stderr)
@@ -162,9 +218,13 @@ def run_cmd(cmd, cwd=None):
 
 def download_pbf(url, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        print(f"[skip] {dest} already downloaded")
+        return
     part = dest.with_suffix(dest.suffix + ".part")
     print(f"[download] {url} -> {dest}")
-    with urllib.request.urlopen(url) as resp, open(part, "wb") as f:
+    request = urllib.request.Request(url, headers={"User-Agent": "EuroRig map builder/0.3"})
+    with urllib.request.urlopen(request, timeout=180) as resp, open(part, "wb") as f:
         shutil.copyfileobj(resp, f)
     part.rename(dest)
 
@@ -173,44 +233,70 @@ def build_eurorig_pack():
     run_cmd(["cargo", "build", "--release", "--manifest-path", str(EURIG_PACK_MANIFEST)])
 
 
-def locate_pyvalhalla_binaries():
-    import pyvalhalla  # noqa: F401 - ensures the package is installed
-    pkg_dir = Path(pyvalhalla.__file__).parent
-    bin_dir = pkg_dir / "bin"
-    admins = bin_dir / "valhalla_build_admins.exe"
-    tiles = bin_dir / "valhalla_build_tiles.exe"
-    if not admins.exists() or not tiles.exists():
-        raise RuntimeError(f"pyvalhalla binaries not found under {bin_dir}")
-    return str(admins), str(tiles)
+def valhalla_build(pbf_paths, work_dir, jobs):
+    admins_bin, tiles_bin = locate_valhalla_binaries()
+    config_path = generate_valhalla_config(work_dir, jobs)
+    env = valhalla_env()
+    run_cmd([admins_bin, "-c", config_path] + pbf_paths, env=env)
+    run_cmd([tiles_bin, "-c", config_path, "-j", str(jobs)] + pbf_paths, env=env)
 
 
-def valhalla_build(pbf_paths, tiles_dir):
-    admins_bin, tiles_bin = locate_pyvalhalla_binaries()
-    tiles_dir.mkdir(parents=True, exist_ok=True)
-    run_cmd([admins_bin, "--config", "valhalla_admins.json"] + pbf_paths)
-    run_cmd([tiles_bin, "--config", "valhalla_tiles.json"] + pbf_paths + ["--output", str(tiles_dir)])
+def slice_tiles(tile_dir, out_dir, build_id, regions=None):
+    cmd = [locate_eurorig_pack(), "slice-tiles", "--tile-dir", str(tile_dir),
+           "--regions", str(REGIONS_JSON), "--out-dir", str(out_dir),
+           "--build-id", build_id, "--buffer-deg", "0.25"]
+    if regions:
+        cmd += ["--only", ",".join(regions)]
+    run_cmd(cmd)
 
 
-def slice_tiles(tile_dir, out_dir, build_id):
-    run_cmd(["eurorig-pack", "slice-tiles", "--tile-dir", str(tile_dir),
-             "--regions", str(REGIONS_JSON), "--out-dir", str(out_dir),
-             "--build-id", build_id, "--buffer-deg", "0.25"])
+def build_search(pbf, out_db, country_code, bbox, build_id, base_only=False):
+    out_db.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [locate_eurorig_pack(), "build-search", "--in", str(pbf), "--out", str(out_db),
+           "--country", country_code,
+           "--bbox", f"{bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}",
+           "--build-id", build_id]
+    if base_only:
+        cmd.append("--base-only")
+    run_cmd(cmd)
 
 
-def build_search(pbf, out_db, country, build_id):
-    run_cmd(["eurorig-pack", "build-search", "--in", str(pbf), "--out", str(out_db),
-             "--country", country, "--build-id", build_id])
+def merge_base_search_dbs(db_paths, out_db):
+    """Merge per-country base-only search DBs into one sqlite file (identical schema)."""
+    out_db.parent.mkdir(parents=True, exist_ok=True)
+    if out_db.exists():
+        out_db.unlink()
+    conn = sqlite3.connect(str(out_db))
+    try:
+        src = sqlite3.connect(f"file:{db_paths[0]}?mode=ro", uri=True)
+        for (sql,) in src.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL").fetchall():
+            conn.execute(sql)
+        conn.commit()
+        src.close()
+        for db in db_paths[1:]:
+            att = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            rows = att.execute(
+                "SELECT name, label, category, country, lat, lon, rank, tags FROM places").fetchall()
+            conn.executemany(
+                "INSERT OR IGNORE INTO places (name, label, category, country, lat, lon, rank, tags) VALUES (?,?,?,?,?,?,?,?)",
+                rows)
+            att.close()
+        conn.execute("INSERT INTO places_fts(places_fts) VALUES('rebuild')")
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def scan_rules(pbf, out_db, build_id):
-    run_cmd(["eurorig-pack", "scan-rules", "--in", str(pbf), "--out", str(out_db),
+    run_cmd([locate_eurorig_pack(), "scan-rules", "--in", str(pbf), "--out", str(out_db),
              "--build-id", build_id])
 
 
-def planetiler_build(pbf, out_pmtiles):
-    java = JDK21_HOME / "bin" / "java.exe"
-    run_cmd([str(java), "-jar", "planetiler.jar", "--config", str(PLANETILER_PROFILE),
-             "--input", str(pbf), "--output", str(out_pmtiles)])
+def planetiler_build(pbf, out_pmtiles, jar_path):
+    java = locate_java()
+    run_cmd([java, "-Xmx8g", "-jar", str(jar_path),
+             f"--osm-path={pbf}", f"--output={out_pmtiles}", "--force"])
 
 
 def write_stub_pmtiles(path):
@@ -221,23 +307,39 @@ def write_stub_pmtiles(path):
         f.write(b"\x00" * 64)
 
 
-def pack_region(rid, sliced_dir, dist_dir, build_id):
+def pack_region(rid, rdef, sliced_dir, dist_dir, build_id, pmtiles_path):
     region_dir = sliced_dir / rid
     out = dist_dir / f"{rid}.eurorig3"
-    run_cmd(["eurorig-pack", "pack", "--kind", "region", "--id", rid,
-             "--name", rid.upper(), "--build-id", build_id,
+    bbox_str = ",".join(str(x) for x in rdef["bbox"])  # south,west,north,east
+    run_cmd([locate_eurorig_pack(), "pack", "--kind", "region", "--id", rid,
+             "--name", rdef["name"], "--build-id", build_id,
              "--osm-timestamp", date.today().isoformat(),
-             "--bbox", "0,0,0,0",
+             "--bbox", bbox_str,
              "--routing-tar", str(region_dir / "routing_tiles.tar"),
              "--tiles-list", str(region_dir / "tiles_list.json"),
-             "--map-pmtiles", str(region_dir / "map.pmtiles"),
+             "--map-pmtiles", str(pmtiles_path),
              "--search-db", str(region_dir / "search.sqlite"),
              "--way-rules", str(region_dir / "way_rules.sqlite"),
              "--out", str(out)])
 
 
+def pack_europe_base(sliced_dir, dist_dir, build_id, union_bbox_values, pmtiles_path, search_db):
+    base_dir = sliced_dir / "europe-base"
+    out = dist_dir / "europe-base.eurorig3"
+    bbox_str = ",".join(str(x) for x in union_bbox_values)
+    run_cmd([locate_eurorig_pack(), "pack", "--kind", "base", "--id", "europe-base",
+             "--name", "Europe Base", "--build-id", build_id,
+             "--osm-timestamp", date.today().isoformat(),
+             "--bbox", bbox_str,
+             "--routing-tar", str(base_dir / "routing_tiles.tar"),
+             "--tiles-list", str(base_dir / "tiles_list.json"),
+             "--map-pmtiles", str(pmtiles_path),
+             "--search-db", str(search_db),
+             "--out", str(out)])
+
+
 def make_catalog(dist_dir, build_id, base_url):
-    run_cmd(["eurorig-pack", "make-catalog", "--build-id", build_id,
+    run_cmd([locate_eurorig_pack(), "make-catalog", "--build-id", build_id,
              "--base-url", base_url,
              "--base", str(dist_dir / "europe-base.eurorig3"),
              "--regions-dir", str(dist_dir),
@@ -245,16 +347,115 @@ def make_catalog(dist_dir, build_id, base_url):
              "--out", str(dist_dir / "catalog_v3.json")])
 
 
-def verify_cross_border_route(tile_dir, start, end, truck):
-    """Run a cross-border Valhalla route via pyvalhalla Actor and return the result dict."""
-    from pyvalhalla.actor import Actor  # noqa: F401
-    actor = Actor(str(tile_dir))
+def verify_cross_border_route(config_file, start, end, truck):
+    """Run a cross-border Valhalla route via the valhalla Actor and return the result dict."""
+    import valhalla
+    actor = valhalla.Actor(str(config_file))
     request = {
         "locations": [{"lat": start[0], "lon": start[1]}, {"lat": end[0], "lon": end[1]}],
         "costing": "truck",
-        "truck": truck,
+        "costing_options": {"truck": truck},
+        "units": "kilometers",
     }
     return actor.route(request)
+
+
+def plan_build(regions, work_dir, build_id, base_url, jobs, skip_planetiler, test_stub_pmtiles, all_europe=False):
+    """Return the exact ordered step list for this build (no execution)."""
+    steps = []
+    steps.append({
+        "name": "build-eurorig-pack",
+        "command": f"cargo build --release --manifest-path {EURIG_PACK_MANIFEST}",
+    })
+
+    regions_cfg = load_regions()
+
+    # Deduplicate shared parent-country PBFs: de-north + de-south download
+    # europe/germany-latest.osm.pbf exactly once.
+    url_by_region = {}
+    dest_by_url = {}
+    for rid in regions:
+        url = resolve_geofabrik_url(rid)
+        url_by_region[rid] = url
+        if url not in dest_by_url:
+            slug = GEOFRIABK_SLUGS[rid.strip().lower()]
+            dest_by_url[url] = str(Path(work_dir) / "pbf" / f"{slug}-latest.osm.pbf")
+
+    for url, dest in dest_by_url.items():
+        steps.append({"name": f"download-pbf[{Path(dest).stem}]", "url": url, "dest": dest})
+
+    config_path = Path(work_dir) / "valhalla_config.json"
+    steps.append({
+        "name": "generate-valhalla-config",
+        "command": f"load app/src/main/assets/valhalla-default.json -> {config_path} (tile_dir/admin/timezone retargeted to work dir, concurrency={jobs}, tile_extract/tile_url/traffic_extract removed)",
+    })
+    steps.append({
+        "name": "valhalla-build-admins",
+        "command": f"valhalla_build_admins -c {config_path} {' '.join(dest_by_url.values())}",
+        "note": "ONE coherent admin build across all unique parent-country PBFs simultaneously (pyvalhalla 3.6.3)",
+    })
+    steps.append({
+        "name": "valhalla-build-tiles",
+        "command": f"valhalla_build_tiles -c {config_path} -j {jobs} {' '.join(dest_by_url.values())}",
+        "note": "ONE coherent tile build across all unique parent-country PBFs simultaneously (pyvalhalla 3.6.3)",
+    })
+
+    slice_cmd = (f"eurorig-pack slice-tiles --tile-dir {Path(work_dir) / 'valhalla_tiles'} "
+                 f"--regions {REGIONS_JSON} --out-dir {Path(work_dir) / 'sliced'} "
+                 f"--build-id {build_id} --buffer-deg 0.25")
+    if not all_europe:
+        slice_cmd += f" --only {','.join(regions)}"
+    steps.append({"name": "slice-tiles", "command": slice_cmd})
+
+    # europe-base search: base-only scan per unique parent-country PBF, then merged.
+    base_search_dir = Path(work_dir) / "base_search"
+    for url, dest in dest_by_url.items():
+        steps.append({
+            "name": f"build-search-base[{Path(dest).stem}]",
+            "command": f"eurorig-pack build-search --in {dest} --out {base_search_dir / (Path(dest).stem + '.sqlite')} --country EU --bbox 90,-180,90,180 --base-only --build-id {build_id}",
+        })
+    steps.append({
+        "name": "merge-base-search",
+        "command": f"merge per-country base search DBs into {Path(work_dir) / 'sliced' / 'europe-base' / 'search.sqlite'} (schema-identical sqlite merge + FTS rebuild)",
+    })
+
+    # Planetiler map.pmtiles: one run per unique parent-country PBF (deduplicated).
+    pmtiles_by_url = {}
+    for url, dest in dest_by_url.items():
+        out = Path(work_dir) / "pmtiles" / f"{Path(dest).stem}.pmtiles"
+        pmtiles_by_url[url] = str(out)
+        if skip_planetiler and test_stub_pmtiles:
+            steps.append({"name": f"planetiler-stub[{Path(dest).stem}]", "command": f"write minimal valid pmtiles stub to {out}"})
+        else:
+            try:
+                java = locate_java()
+                jar = find_planetiler_jar()
+                cmd = f"{java} -Xmx8g -jar {jar} --osm-path={dest} --output={out} --force"
+            except FileNotFoundError as exc:
+                cmd = f"<java-from-.toolchain/jdk21> -Xmx8g -jar <planetiler.jar — pass --planetiler-jar> --osm-path={dest} --output={out} --force ({exc})"
+            steps.append({"name": f"planetiler[{Path(dest).stem}]", "command": cmd})
+
+    for rid in regions:
+        rdef = region_def(regions_cfg, rid)
+        pbf = dest_by_url[url_by_region[rid]]
+        region_dir = Path(work_dir) / "sliced" / rid
+        bbox_str = ",".join(str(x) for x in rdef["bbox"])  # south,west,north,east
+        steps.append({"name": f"build-search[{rid}]", "command": f"eurorig-pack build-search --in {pbf} --out {region_dir / 'search.sqlite'} --country {rdef['country_code']} --bbox {bbox_str} --build-id {build_id}"})
+        steps.append({"name": f"scan-rules[{rid}]", "command": f"eurorig-pack scan-rules --in {pbf} --out {region_dir / 'way_rules.sqlite'} --build-id {build_id}"})
+        steps.append({"name": f"pack[{rid}]", "command": f"eurorig-pack pack --kind region --id {rid} --name {rdef['name']} --build-id {build_id} --osm-timestamp {date.today().isoformat()} --bbox {bbox_str} --routing-tar {region_dir / 'routing_tiles.tar'} --tiles-list {region_dir / 'tiles_list.json'} --map-pmtiles {pmtiles_by_url[url_by_region[rid]]} --search-db {region_dir / 'search.sqlite'} --way-rules {region_dir / 'way_rules.sqlite'} --out {Path(work_dir) / 'dist' / f'{rid}.eurorig3'}"})
+
+    union_bbox_values = union_bbox(regions_cfg, regions)
+    base_dir = Path(work_dir) / "sliced" / "europe-base"
+    steps.append({
+        "name": "pack[europe-base]",
+        "command": f"eurorig-pack pack --kind base --id europe-base --name Europe Base --build-id {build_id} --osm-timestamp {date.today().isoformat()} --bbox {','.join(str(x) for x in union_bbox_values)} --routing-tar {base_dir / 'routing_tiles.tar'} --tiles-list {base_dir / 'tiles_list.json'} --map-pmtiles {pmtiles_by_url[url_by_region[regions[0]]]} --search-db {base_dir / 'search.sqlite'} --out {Path(work_dir) / 'dist' / 'europe-base.eurorig3'}",
+    })
+
+    steps.append({
+        "name": "make-catalog",
+        "command": f"eurorig-pack make-catalog --build-id {build_id} --base-url {base_url} --base {Path(work_dir) / 'dist' / 'europe-base.eurorig3'} --regions-dir {Path(work_dir) / 'dist'} --regions-config {REGIONS_JSON} --out {Path(work_dir) / 'dist' / 'catalog_v3.json'}",
+    })
+    return steps
 
 
 def main():
@@ -264,8 +465,9 @@ def main():
     parser.add_argument("--work", required=True, help="working directory for this build")
     parser.add_argument("--pbf-cache", default=None, help="directory to cache downloaded Geofabrik PBFs")
     parser.add_argument("--build-id", default=date.today().isoformat(), help="build id (YYYY-MM-DD)")
-    parser.add_argument("--base-url", required=True, help="HTTPS base URL for catalog publication")
+    parser.add_argument("--base-url", required=True, help="HTTPS base URL for catalog publication (NOT the Geofabrik source)")
     parser.add_argument("--jobs", type=int, default=4, help="parallel jobs for Rust/Valhalla steps")
+    parser.add_argument("--planetiler-jar", default=None, help="path to planetiler.jar (required unless --skip-planetiler)")
     parser.add_argument("--skip-planetiler", action="store_true", help="skip Planetiler JAR execution")
     parser.add_argument("--test-stub-pmtiles", action="store_true", help="write minimal stub .pmtiles (offline CI only)")
     parser.add_argument("--dry-run", action="store_true", help="print the exact step plan without executing")
@@ -282,11 +484,11 @@ def main():
         regions = ["ro", "hu", "at"]
 
     # Resolve and validate slugs up front (rejects Russia, maps subregions to parent country).
-    for rid in regions:
-        resolve_geofabrik_url(rid, args.base_url)
+    url_by_region = {rid: resolve_geofabrik_url(rid) for rid in regions}
 
     steps = plan_build(regions, args.work, args.build_id, args.base_url,
-                        args.jobs, args.skip_planetiler, args.test_stub_pmtiles)
+                        args.jobs, args.skip_planetiler, args.test_stub_pmtiles,
+                        all_europe=args.all_europe)
 
     if args.dry_run:
         print(json.dumps({"build_id": args.build_id, "regions": regions, "steps": steps}, indent=2))
@@ -298,31 +500,58 @@ def main():
     dist.mkdir(parents=True, exist_ok=True)
     sliced = work / "sliced"
     tiledir = work / "valhalla_tiles"
+    pmtiles_dir = work / "pmtiles"
 
     build_eurorig_pack()
 
-    pbf_paths = []
+    # Deduplicated downloads: exactly one file per unique parent-country Geofabrik extract.
+    dest_by_url = {}
     for rid in regions:
-        url = resolve_geofabrik_url(rid, args.base_url)
-        dest = Path(args.pbf_cache) / f"{rid}.osm.pbf" if args.pbf_cache else work / "pbf" / f"{rid}.osm.pbf"
+        url = url_by_region[rid]
+        if url not in dest_by_url:
+            slug = GEOFRIABK_SLUGS[rid.strip().lower()]
+            dest_by_url[url] = (Path(args.pbf_cache) / f"{slug}-latest.osm.pbf") if args.pbf_cache else (work / "pbf" / f"{slug}-latest.osm.pbf")
+    for url, dest in dest_by_url.items():
         download_pbf(url, dest)
-        pbf_paths.append(str(dest))
+    unique_pbf_paths = [str(d) for d in dest_by_url.values()]
 
-    valhalla_build(pbf_paths, tiledir)
-    slice_tiles(tiledir, sliced, args.build_id)
+    valhalla_build(unique_pbf_paths, work, args.jobs)
+    slice_tiles(tiledir, sliced, args.build_id, regions=None if args.all_europe else regions)
 
-    for rid in regions:
-        pbf = Path(args.pbf_cache) / f"{rid}.osm.pbf" if args.pbf_cache else work / "pbf" / f"{rid}.osm.pbf"
-        region_dir = sliced / rid
-        build_search(pbf, region_dir / "search.sqlite", rid.upper(), args.build_id)
-        scan_rules(pbf, region_dir / "way_rules.sqlite", args.build_id)
+    # europe-base search: base-only scan per unique PBF, merged into one DB.
+    base_search_dir = work / "base_search"
+    base_dbs = []
+    for url, dest in dest_by_url.items():
+        db = base_search_dir / f"{dest.stem}.sqlite"
+        build_search(dest, db, "EU", [90.0, -180.0, 90.0, 180.0], args.build_id, base_only=True)
+        base_dbs.append(str(db))
+    merged_base_db = sliced / "europe-base" / "search.sqlite"
+    merge_base_search_dbs(base_dbs, merged_base_db)
+
+    # Planetiler map.pmtiles: one run per unique parent-country PBF (deduplicated).
+    pmtiles_by_url = {}
+    for url, dest in dest_by_url.items():
+        out = pmtiles_dir / f"{dest.stem}.pmtiles"
         if args.skip_planetiler:
             if not args.test_stub_pmtiles:
                 raise RuntimeError("--skip-planetiler requires --test-stub-pmtiles for offline stub builds")
-            write_stub_pmtiles(region_dir / "map.pmtiles")
+            write_stub_pmtiles(out)
         else:
-            planetiler_build(pbf, region_dir / "map.pmtiles")
-        pack_region(rid, sliced, dist, args.build_id)
+            jar = Path(args.planetiler_jar) if args.planetiler_jar else Path(find_planetiler_jar())
+            planetiler_build(str(dest), str(out), str(jar))
+        pmtiles_by_url[url] = out
+
+    for rid in regions:
+        rdef = region_def(regions_cfg, rid)
+        pbf = dest_by_url[url_by_region[rid]]
+        region_dir = sliced / rid
+        build_search(pbf, region_dir / "search.sqlite", rdef["country_code"], rdef["bbox"], args.build_id)
+        scan_rules(pbf, region_dir / "way_rules.sqlite", args.build_id)
+        pack_region(rid, rdef, sliced, dist, args.build_id, pmtiles_by_url[url_by_region[rid]])
+
+    union_bbox_values = union_bbox(regions_cfg, regions)
+    primary_pmtiles = pmtiles_by_url[url_by_region[regions[0]]]
+    pack_europe_base(sliced, dist, args.build_id, union_bbox_values, primary_pmtiles, merged_base_db)
 
     make_catalog(dist, args.build_id, args.base_url)
     print(f"Build complete. Catalog: {dist / 'catalog_v3.json'}")

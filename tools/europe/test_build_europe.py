@@ -1,17 +1,29 @@
 """Unit tests for the EuroRig continental build pipeline (tools/europe/build_europe.py)
-and the Planetiler truck vector profile (tools/europe/planetiler_truck.yml)."""
+and the Planetiler truck vector profile (tools/europe/planetiler_truck.yml).
+
+Covers: Geofabrik -latest.osm.pbf URL resolution + shared-parent deduplication,
+real Valhalla config generation from app defaults, real region bbox/country_code
+propagation into eurorig-pack steps, the europe-base packing step, Russia rejection,
+and the valhalla Actor cross-border route request shape.
+"""
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
 EUROPE_DIR = Path(__file__).resolve().parent
 BUILD_EUROPE = EUROPE_DIR / "build_europe.py"
 PLANETILER_YML = EUROPE_DIR / "planetiler_truck.yml"
+REPO_ROOT = EUROPE_DIR.parent.parent
+VALHALLA_DEFAULT_CONFIG = REPO_ROOT / "app" / "src" / "main" / "assets" / "valhalla-default.json"
+
+sys.path.insert(0, str(EUROPE_DIR))
 
 
 class TestPlanetilerProfile(unittest.TestCase):
@@ -33,69 +45,209 @@ class TestPlanetilerProfile(unittest.TestCase):
             self.assertIn(cat, cats, f"truck_poi must include category '{cat}'")
 
 
-class TestBuildEuropeDryRun(unittest.TestCase):
-    def test_dry_run_plans_coherent_single_valhalla_and_rust_steps(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            cmd = [sys.executable, str(BUILD_EUROPE), "--regions", "ro,hu,at",
-                   "--work", tmp, "--base-url", "https://packs.example.com", "--dry-run"]
-            result = subprocess.run(cmd, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, f"dry-run failed:\n{result.stderr}")
-
-            plan = json.loads(result.stdout)
-            self.assertEqual(plan["regions"], ["ro", "hu", "at"])
-            steps = plan["steps"]
-            names = [s["name"] for s in steps]
-
-            # Rust eurorig-pack build step present.
-            self.assertIn("build-eurorig-pack", names)
-            cargo_step = next(s for s in steps if s["name"] == "build-eurorig-pack")
-            self.assertIn("cargo build --release", cargo_step["command"])
-
-            # ONE coherent Valhalla build across all three PBFs simultaneously.
-            tiles_step = next(s for s in steps if s["name"] == "valhalla-build-tiles")
-            self.assertIn("ro.osm.pbf", tiles_step["command"])
-            self.assertIn("hu.osm.pbf", tiles_step["command"])
-            self.assertIn("at.osm.pbf", tiles_step["command"])
-            admins_step = next(s for s in steps if s["name"] == "valhalla-build-admins")
-            self.assertIn("ro.osm.pbf", admins_step["command"])
-
-            # Rust eurorig-pack slice/search/scan/pack/catalog steps present per region.
-            for rid in ("ro", "hu", "at"):
-                self.assertIn(f"build-search[{rid}]", names)
-                self.assertIn(f"scan-rules[{rid}]", names)
-                self.assertIn(f"pack[{rid}]", names)
-            self.assertIn("slice-tiles", names)
-            self.assertIn("make-catalog", names)
-
-            # Dry-run must not download anything: no pbf files in work dir.
-            work = Path(tmp)
-            pbf_files = list(work.rglob("*.osm.pbf"))
-            self.assertEqual(pbf_files, [], "dry-run must not download PBFs")
-
-
-class TestGeofabrikSlugMapping(unittest.TestCase):
-    def test_country_slugs(self):
+class TestGeofabrikUrlResolution(unittest.TestCase):
+    def test_default_base_is_geofabrik_latest_urls(self):
         from build_europe import resolve_geofabrik_url
-        self.assertEqual(resolve_geofabrik_url("ro", "https://download.geofabrik.de"),
-                         "https://download.geofabrik.de/europe/romania.osm.pbf")
-        self.assertEqual(resolve_geofabrik_url("hu", "https://download.geofabrik.de"),
-                         "https://download.geofabrik.de/europe/hungary.osm.pbf")
-        self.assertEqual(resolve_geofabrik_url("at", "https://download.geofabrik.de"),
-                         "https://download.geofabrik.de/europe/austria.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("ro"),
+                         "https://download.geofabrik.de/europe/romania-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("hu"),
+                         "https://download.geofabrik.de/europe/hungary-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("at"),
+                         "https://download.geofabrik.de/europe/austria-latest.osm.pbf")
+
+    def test_custom_base_keeps_latest_suffix(self):
+        from build_europe import resolve_geofabrik_url
+        self.assertEqual(resolve_geofabrik_url("ro", geofabrik_base="https://mirror.example.com/geofabrik"),
+                         "https://mirror.example.com/geofabrik/europe/romania-latest.osm.pbf")
+
+    def test_subregions_share_parent_country_latest_pbf(self):
+        from build_europe import resolve_geofabrik_url
+        self.assertEqual(resolve_geofabrik_url("de-north"), resolve_geofabrik_url("de-south"))
+        self.assertEqual(resolve_geofabrik_url("de-north"),
+                         "https://download.geofabrik.de/europe/germany-latest.osm.pbf")
+        self.assertEqual(resolve_geofabrik_url("fr-north"), resolve_geofabrik_url("fr-south"))
 
     def test_russia_rejected(self):
         from build_europe import resolve_geofabrik_url
         with self.assertRaises(ValueError):
-            resolve_geofabrik_url("ru", "https://download.geofabrik.de")
+            resolve_geofabrik_url("ru")
         with self.assertRaises(ValueError):
-            resolve_geofabrik_url("russia", "https://download.geofabrik.de")
+            resolve_geofabrik_url("russia")
 
-    def test_subregions_map_to_parent_country(self):
+    def test_unknown_region_raises(self):
         from build_europe import resolve_geofabrik_url
-        self.assertEqual(resolve_geofabrik_url("de-north", "https://download.geofabrik.de"),
-                         "https://download.geofabrik.de/europe/germany.osm.pbf")
-        self.assertEqual(resolve_geofabrik_url("de-south", "https://download.geofabrik.de"),
-                         "https://download.geofabrik.de/europe/germany.osm.pbf")
+        with self.assertRaises(ValueError):
+            resolve_geofabrik_url("zz-unknown")
+
+
+class TestValhallaConfigGeneration(unittest.TestCase):
+    def test_config_targets_work_dir_and_jobs(self):
+        from build_europe import generate_valhalla_config
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = generate_valhalla_config(tmp, jobs=8)
+            self.assertEqual(Path(config_path), Path(tmp) / "valhalla_config.json")
+            config = json.loads(Path(config_path).read_text(encoding="utf-8"))
+            mj = config["mjolnir"]
+            self.assertEqual(mj["tile_dir"], str(Path(tmp) / "tiles"))
+            self.assertTrue(mj["admin"].endswith("admins.sqlite"))
+            self.assertTrue(mj["timezone"].endswith("timezones.sqlite"))
+            self.assertEqual(mj["concurrency"], 8)
+            for key in ("tile_extract", "tile_url", "traffic_extract"):
+                self.assertNotIn(key, mj, f"mjolnir.{key} must be removed from the generated config")
+
+    def test_config_preserves_app_defaults(self):
+        from build_europe import generate_valhalla_config
+        with tempfile.TemporaryDirectory() as tmp:
+            config = json.loads(Path(generate_valhalla_config(tmp, jobs=4)).read_text(encoding="utf-8"))
+            # Proves the config is loaded from app/src/main/assets/valhalla-default.json, not synthesized.
+            self.assertEqual(config["thor"]["source_to_target_algorithm"], "select_optimal")
+            self.assertTrue(config["mjolnir"]["data_processing"]["apply_country_overrides"])
+
+
+class TestLocators(unittest.TestCase):
+    def test_locate_eurorig_pack_prefers_release_binary(self):
+        from build_europe import locate_eurorig_pack, EURIG_PACK_RELEASE_DIR
+        exe_name = "eurorig-pack.exe" if os.name == "nt" else "eurorig-pack"
+        release_exe = EURIG_PACK_RELEASE_DIR / exe_name
+        path = locate_eurorig_pack()
+        self.assertTrue(Path(path).is_file(), f"located eurorig-pack must exist: {path}")
+        if release_exe.is_file():
+            self.assertEqual(str(release_exe), path, "compiled Rust binary in target/release must be preferred")
+
+    def test_locate_valhalla_binaries_resolves_package_bin_dir(self):
+        from build_europe import locate_valhalla_binaries
+        admins, tiles = locate_valhalla_binaries()
+        self.assertTrue(Path(admins).is_file())
+        self.assertTrue(Path(tiles).is_file())
+        self.assertIn("bin", str(admins))
+        if os.name == "nt":
+            self.assertTrue(admins.endswith(".exe"))
+
+    def test_valhalla_env_prepends_pyvalhalla_libs(self):
+        from build_europe import valhalla_env
+        import valhalla
+        libs_dir = Path(valhalla.__file__).parent.parent / "pyvalhalla.libs"
+        env = valhalla_env()
+        self.assertTrue(env["PATH"].startswith(str(libs_dir) + os.pathsep),
+                        "pyvalhalla.libs DLL dir must be prepended to PATH")
+        self.assertIn(os.environ.get("PATH", ""), env["PATH"], "original PATH must be preserved after the prepended entry")
+
+    def test_locate_java_finds_toolchain_jdk21(self):
+        from build_europe import locate_java
+        java = locate_java()
+        self.assertTrue(Path(java).is_file(), f"JDK 21 java.exe must exist: {java}")
+        self.assertTrue(java.endswith("java.exe") or java.endswith("java"))
+
+
+class TestDryRunPlan(unittest.TestCase):
+    def _dry_run(self, extra_args):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = [sys.executable, str(BUILD_EUROPE), "--work", tmp,
+                   "--base-url", "https://packs.example.com"] + extra_args + ["--dry-run"]
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            return result, tmp
+
+    def test_dry_run_ro_hu_at_full_plan(self):
+        result, tmp = self._dry_run(["--regions", "ro,hu,at"])
+        self.assertEqual(result.returncode, 0, f"dry-run failed:\n{result.stderr}")
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["regions"], ["ro", "hu", "at"])
+        steps = plan["steps"]
+        names = [s["name"] for s in steps]
+
+        # Rust eurorig-pack build step present.
+        cargo_step = next(s for s in steps if s["name"] == "build-eurorig-pack")
+        self.assertIn("cargo build --release", cargo_step["command"])
+
+        # Real Valhalla config generation step + ONE coherent admin/tiles build across all unique PBFs.
+        self.assertIn("generate-valhalla-config", names)
+        tiles_step = next(s for s in steps if s["name"] == "valhalla-build-tiles")
+        for pbf in ("romania-latest.osm.pbf", "hungary-latest.osm.pbf", "austria-latest.osm.pbf"):
+            self.assertIn(pbf, tiles_step["command"])
+        admins_step = next(s for s in steps if s["name"] == "valhalla-build-admins")
+        self.assertIn("romania-latest.osm.pbf", admins_step["command"])
+
+        # slice-tiles with --only for the selected regions (not --all-europe).
+        slice_step = next(s for s in steps if s["name"] == "slice-tiles")
+        self.assertIn("--only ro,hu,at", slice_step["command"])
+
+        # Real region bbox + country_code propagation into build-search and pack.
+        search_ro = next(s for s in steps if s["name"] == "build-search[ro]")
+        self.assertIn("--country RO", search_ro["command"])
+        self.assertIn("--bbox 43.6,20.2,48.3,29.75", search_ro["command"])
+        pack_ro = next(s for s in steps if s["name"] == "pack[ro]")
+        self.assertIn("--bbox 43.6,20.2,48.3,29.75", pack_ro["command"])
+        self.assertIn("--name Romania", pack_ro["command"])
+
+        # europe-base: base-only search per PBF, merge step, and base pack with real union bbox.
+        base_search_steps = [s for s in steps if s["name"].startswith("build-search-base[")]
+        self.assertTrue(base_search_steps, "europe-base build-search --base-only steps must exist")
+        for s in base_search_steps:
+            self.assertIn("--base-only", s["command"])
+        self.assertIn("merge-base-search", names)
+        pack_base = next(s for s in steps if s["name"] == "pack[europe-base]")
+        self.assertIn("--kind base", pack_base["command"])
+        self.assertIn("--id europe-base", pack_base["command"])
+        self.assertIn("--bbox 43.6,9.5,49.05,29.75", pack_base["command"])
+
+        # make-catalog uses the publication --base-url and never leaks Geofabrik source URLs.
+        catalog_step = next(s for s in steps if s["name"] == "make-catalog")
+        self.assertIn("--base-url https://packs.example.com", catalog_step["command"])
+        self.assertNotIn("download.geofabrik.de", catalog_step["command"])
+
+        # Dry-run must not download anything: no pbf files in work dir.
+        pbf_files = list(Path(tmp).rglob("*.osm.pbf"))
+        self.assertEqual(pbf_files, [], "dry-run must not download PBFs")
+
+    def test_dry_run_all_europe_has_no_only_flag(self):
+        result, tmp = self._dry_run(["--all-europe"])
+        self.assertEqual(result.returncode, 0, f"dry-run failed:\n{result.stderr}")
+        plan = json.loads(result.stdout)
+        regions_cfg = json.loads((REPO_ROOT / "tools" / "europe" / "regions.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(plan["regions"]), len(regions_cfg["regions"]))
+        slice_step = next(s for s in plan["steps"] if s["name"] == "slice-tiles")
+        self.assertNotIn("--only", slice_step["command"], "--all-europe must not pass --only to slice-tiles")
+
+    def test_dry_run_rejects_russia(self):
+        result, tmp = self._dry_run(["--regions", "ro,ru"])
+        self.assertNotEqual(result.returncode, 0, "Russia region must be rejected at slug resolution")
+        self.assertIn("Russia", result.stderr + result.stdout)
+
+    def test_dry_run_deduplicates_shared_parent_pbf(self):
+        result, tmp = self._dry_run(["--regions", "de-north,de-south"])
+        self.assertEqual(result.returncode, 0, f"dry-run failed:\n{result.stderr}")
+        plan = json.loads(result.stdout)
+        download_steps = [s for s in plan["steps"] if s["name"].startswith("download-pbf[")]
+        self.assertEqual(len(download_steps), 1, "de-north + de-south must share exactly one germany PBF download")
+        self.assertEqual(download_steps[0]["url"], "https://download.geofabrik.de/europe/germany-latest.osm.pbf")
+        tiles_step = next(s for s in plan["steps"] if s["name"] == "valhalla-build-tiles")
+        self.assertEqual(tiles_step["command"].count("germany-latest.osm.pbf"), 1,
+                         "shared parent PBF must appear exactly once in the coherent Valhalla build")
+
+
+class TestVerifyCrossBorderRoute(unittest.TestCase):
+    def test_request_shape_and_actor_call(self):
+        from build_europe import verify_cross_border_route
+        truck = {"max_weight": 40}
+        with mock.patch("valhalla.Actor") as MockActor:
+            instance = MockActor.return_value
+            instance.route.return_value = {"status": "ok"}
+            result = verify_cross_border_route("/tmp/valhalla_config.json", (44.43, 26.10), (47.50, 19.04), truck)
+            MockActor.assert_called_once_with("/tmp/valhalla_config.json")
+            self.assertEqual(instance.route.call_args[0][0], {
+                "locations": [{"lat": 44.43, "lon": 26.10}, {"lat": 47.50, "lon": 19.04}],
+                "costing": "truck",
+                "costing_options": {"truck": truck},
+                "units": "kilometers",
+            })
+            self.assertEqual(result, {"status": "ok"})
+
+
+class TestUnionBbox(unittest.TestCase):
+    def test_union_bbox_of_ro_hu_at(self):
+        from build_europe import load_regions, union_bbox
+        cfg = load_regions()
+        self.assertEqual(union_bbox(cfg, ["ro", "hu", "at"]), [43.6, 9.5, 49.05, 29.75])
 
 
 if __name__ == "__main__":
