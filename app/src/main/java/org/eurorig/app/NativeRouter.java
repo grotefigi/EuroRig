@@ -145,9 +145,25 @@ final class NativeRouter implements AutoCloseable {
             .put("turn_lanes",true).put("units","kilometers").put("language",language==null||language.isEmpty()?"en-US":language).put("shape_format","polyline6");
     }
     static String instructionLanguage(int choice){
-        if(choice==1)return "en-US";
-        if(choice==2)return "ro-RO";
-        return "ro".equalsIgnoreCase(java.util.Locale.getDefault().getLanguage())?"ro-RO":"en-US";
+        switch(choice){
+            case 1:return "en-US";
+            case 2:return "ro-RO";
+            case 3:return "de-DE";
+            case 4:return "fr-FR";
+            case 5:return "pl-PL";
+            case 6:return "es-ES";
+            case 7:return "it-IT";
+            default:{
+                String language=java.util.Locale.getDefault().getLanguage();
+                if("ro".equalsIgnoreCase(language))return "ro-RO";
+                if("de".equalsIgnoreCase(language))return "de-DE";
+                if("fr".equalsIgnoreCase(language))return "fr-FR";
+                if("pl".equalsIgnoreCase(language))return "pl-PL";
+                if("es".equalsIgnoreCase(language))return "es-ES";
+                if("it".equalsIgnoreCase(language))return "it-IT";
+                return "en-US";
+            }
+        }
     }
     void refreshManeuverLanguage(Context context){maneuverLanguage=instructionLanguage(context.getSharedPreferences("settings",0).getInt("voice_language",0));}
 

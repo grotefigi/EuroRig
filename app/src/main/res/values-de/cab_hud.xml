@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cab_hud_title">Anzeige im Fahrerhaus</string>
+    <string name="cab_hud_speed_current">Aktuelle Geschwindigkeit</string>
+    <string name="cab_hud_speed_limit_truck">LKW-Geschwindigkeitsbegrenzung</string>
+    <string name="cab_hud_overspeed_alert">Geschwindigkeit überschritten — jetzt sofort reduzieren</string>
+    <string name="cab_hud_border_notice">Grenzübertritt voraus</string>
+    <string name="cab_hud_ban_active">Aktuelles Fahrverbot für Ihren LKW</string>
+    <string name="cab_hud_toll_ahead">Mautstraße voraus</string>
+    <string name="cab_hud_lane_left">Linke Spur</string>
+    <string name="cab_hud_lane_straight">Geradeaus</string>
+    <string name="cab_hud_lane_right">Rechte Spur</string>
+    <string name="cab_hud_exit_format">Ausfahrt %1$s</string>
+    <string name="cab_hud_toward_format">Richtung %1$s</string>
+    <string name="cab_hud_remaining_distance">Reststrecke</string>
+    <string name="cab_hud_remaining_time">Restzeit</string>
+</resources>

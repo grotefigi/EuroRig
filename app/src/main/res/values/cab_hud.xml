@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cab_hud_title">Cab HUD</string>
+    <string name="cab_hud_speed_current">Current speed</string>
+    <string name="cab_hud_speed_limit_truck">Truck speed limit</string>
+    <string name="cab_hud_overspeed_alert">Overspeed — reduce speed now</string>
+    <string name="cab_hud_border_notice">Border crossing ahead</string>
+    <string name="cab_hud_ban_active">Active driving ban for your truck right now</string>
+    <string name="cab_hud_toll_ahead">Toll road ahead</string>
+    <string name="cab_hud_lane_left">Left lane</string>
+    <string name="cab_hud_lane_straight">Straight through</string>
+    <string name="cab_hud_lane_right">Right lane</string>
+    <string name="cab_hud_exit_format">Exit %1$s</string>
+    <string name="cab_hud_toward_format">Toward %1$s</string>
+    <string name="cab_hud_remaining_distance">Remaining distance</string>
+    <string name="cab_hud_remaining_time">Remaining time</string>
+</resources>

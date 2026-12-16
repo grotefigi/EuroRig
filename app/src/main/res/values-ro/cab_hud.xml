@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cab_hud_title">Afișaj în cabină</string>
+    <string name="cab_hud_speed_current">Viteza curentă</string>
+    <string name="cab_hud_speed_limit_truck">Limita de viteză pentru camioane</string>
+    <string name="cab_hud_overspeed_alert">Depășire de viteză — reduceți viteza acum</string>
+    <string name="cab_hud_border_notice">Trecere de frontieră în față</string>
+    <string name="cab_hud_ban_active">Interdicție de circulație activă pentru camionul dumneavoastră chiar acum</string>
+    <string name="cab_hud_toll_ahead">Drum cu taxă în față</string>
+    <string name="cab_hud_lane_left">Bandă stânga</string>
+    <string name="cab_hud_lane_straight">Mergem drept</string>
+    <string name="cab_hud_lane_right">Bandă dreapta</string>
+    <string name="cab_hud_exit_format">Ieșire %1$s</string>
+    <string name="cab_hud_toward_format">Spre %1$s</string>
+    <string name="cab_hud_remaining_distance">Distanța rămasă</string>
+    <string name="cab_hud_remaining_time">Timpul rămas</string>
+</resources>

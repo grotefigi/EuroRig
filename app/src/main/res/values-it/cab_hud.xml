@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cab_hud_title">HUD cabina</string>
+    <string name="cab_hud_speed_current">Velocità attuale</string>
+    <string name="cab_hud_speed_limit_truck">Limite di velocità per camion</string>
+    <string name="cab_hud_overspeed_alert">Superamento di velocità — riduci subito</string>
+    <string name="cab_hud_border_notice">Passaggio di confine imminente</string>
+    <string name="cab_hud_ban_active">Divieto di circolazione attivo per il tuo camion adesso</string>
+    <string name="cab_hud_toll_ahead">Autostrada a pedaggio imminente</string>
+    <string name="cab_hud_lane_left">Corsia sinistra</string>
+    <string name="cab_hud_lane_straight">Dritto avanti</string>
+    <string name="cab_hud_lane_right">Corsia destra</string>
+    <string name="cab_hud_exit_format">Uscita %1$s</string>
+    <string name="cab_hud_toward_format">Verso %1$s</string>
+    <string name="cab_hud_remaining_distance">Distanza rimanente</string>
+    <string name="cab_hud_remaining_time">Tempo rimanente</string>
+</resources>

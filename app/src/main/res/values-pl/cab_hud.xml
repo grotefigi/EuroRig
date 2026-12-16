@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cab_hud_title">Wyświetlacz kabiny</string>
+    <string name="cab_hud_speed_current">Aktualna prędkość</string>
+    <string name="cab_hud_speed_limit_truck">Limit prędkości dla ciężarówek</string>
+    <string name="cab_hud_overspeed_alert">Przekroczono prędkość — natychmiast zwolnij</string>
+    <string name="cab_hud_border_notice">Przekroczenie granicy przed Tobą</string>
+    <string name="cab_hud_ban_active">Aktywny zakaz ruchu dla Twojego pojazdu</string>
+    <string name="cab_hud_toll_ahead">Droga płatna przed Tobą</string>
+    <string name="cab_hud_lane_left">Pas lewy</string>
+    <string name="cab_hud_lane_straight">Jedź prosto</string>
+    <string name="cab_hud_lane_right">Pas prawy</string>
+    <string name="cab_hud_exit_format">Zjazd %1$s</string>
+    <string name="cab_hud_toward_format">Kierunek %1$s</string>
+    <string name="cab_hud_remaining_distance">Pozostały dystans</string>
+    <string name="cab_hud_remaining_time">Pozostały czas</string>
+</resources>
