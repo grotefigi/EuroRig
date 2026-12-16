@@ -109,7 +109,7 @@
         "T2.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 91a61b4)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-094713_T2.2_maplibre_pmtiles_multi_archive.json"
     },
     {
@@ -132,9 +132,9 @@
         "T1.4",
         "T2.1"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-094932_T2.4_federated_fts5_search.json"
     },
     {
       "id": "T2.5",
