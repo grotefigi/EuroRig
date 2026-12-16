@@ -167,7 +167,7 @@
         "T3.1"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit 8b560f6)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-095958_T3.2_full_truck_euro_adr_model.json"
     },
     {
@@ -178,9 +178,9 @@
         "T2.5",
         "T3.2"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-100203_T3.3_multistop_alternatives.json"
     },
     {
       "id": "T3.4",
