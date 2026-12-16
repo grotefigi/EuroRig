@@ -1,24 +1,27 @@
 {
+  "name": "t6-live-map-and-catalog",
+  "model": "qwen4-creejee",
+  "default_skills": "eurorig-worker,android-valhalla-maplibre,ponytail,caveman,senior-self-review",
+  "max_retries": 1,
+  "auto_commit": true,
   "tasks": [
     {
       "id": "T6.1",
       "spec": "tasks/T6.1_multi_region_pmtiles_style.md",
       "skills": "eurorig-worker,android-valhalla-maplibre,ponytail,caveman,senior-self-review",
-      "verify": [
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @('-I','tools/preview.gradle',':app:assembleDebug',':app:assembleDebugAndroidTest')\""
-      ],
-      "commit_message": "feat(map): compose multi-region Pack v3 PMTiles style and bind GPU truck source layers (T6.1)"
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @('-I','tools/preview.gradle',':routing:test',':app:assembleDebug',':app:assembleDebugAndroidTest')\"",
+      "commit_message": "T6.1: compose multi-region Pack v3 PMTiles style and bind GPU truck source layers",
+      "max_turns": 40,
+      "run_budget": 900
     },
     {
       "id": "T6.2",
       "spec": "tasks/T6.2_europe_catalog_downloader.md",
       "skills": "eurorig-worker,android-valhalla-maplibre,ponytail,caveman,senior-self-review",
-      "verify": [
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @(':routing:test',':app:assembleDebug')\"",
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @('-I','tools/preview.gradle',':app:assembleDebug',':app:assembleDebugAndroidTest')\""
-      ],
-      "commit_message": "feat(maps): add CatalogV3 parser and in-app European country downloader (T6.2)"
+      "verify": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'D:\\AI\\EuroRig\\tools\\build.ps1' -Tasks @('-I','tools/preview.gradle',':routing:test',':app:assembleDebug',':app:assembleDebugAndroidTest')\"",
+      "commit_message": "T6.2: add CatalogV3 parser and in-app European country downloader",
+      "max_turns": 40,
+      "run_budget": 900
     }
   ]
 }
