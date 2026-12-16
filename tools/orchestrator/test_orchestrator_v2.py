@@ -1,10 +1,15 @@
 """Unit tests for orchestrator v2: graphify context, review verdict parsing, device verify, parallel worktrees."""
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+_ORCH_DIR = str(Path(__file__).resolve().parent)
+if _ORCH_DIR not in sys.path:
+    sys.path.insert(0, _ORCH_DIR)
 
 from graphify_context import build_graphify_context, refresh_graph_ast
 from run_batch import run_batch

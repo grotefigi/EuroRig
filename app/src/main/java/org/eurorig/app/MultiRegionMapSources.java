@@ -37,7 +37,7 @@ final class MultiRegionMapSources {
     static List<String> sourceUrls(RegionStore store) {
         return store.installedPmtilesFiles().stream()
                 .map(file -> TruckRestrictionFilter.pmtilesUri(file.getAbsolutePath()))
-                .toList();
+                .collect(java.util.stream.Collectors.toList());
     }
 
     /** The first installed pmtiles URI (europe-base preferred), or null when nothing is installed. */

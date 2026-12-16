@@ -119,7 +119,7 @@ public final class LiveOverlayClient {
         File f = cacheFile(country);
         if (!f.exists()) return null;
         try (InputStream in = new java.io.FileInputStream(f)) {
-            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            String text = readUtf8(in);
             JSONObject bundle = new JSONObject(text);
             long generated = bundle.optLong("generated_at_epoch", 0L);
             long ttl = bundle.optLong("ttl_seconds", 1800L);
@@ -157,11 +157,19 @@ public final class LiveOverlayClient {
             int code = conn.getResponseCode();
             if (code / 100 != 2) return null;
             try (InputStream in = conn.getInputStream()) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                return readUtf8(in);
             }
         } finally {
             conn.disconnect();
         }
+    }
+
+    private static String readUtf8(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        return out.toString(StandardCharsets.UTF_8.name());
     }
 
     /** Shut down the background pool (call from Application#onTerminate or service stop). */
