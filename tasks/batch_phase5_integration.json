@@ -6,6 +6,15 @@
   "auto_commit": true,
   "tasks": [
     {
+      "id": "T1.3",
+      "spec": "tasks/T1.5b_fix_build_europe.md",
+      "skills": "eurorig-worker,ponytail,caveman",
+      "verify": "powershell -NoProfile -Command \"& '.\\.toolchain\\qa-python\\Scripts\\python.exe' -m unittest discover -s tools/europe -p 'test_*.py' -v\"",
+      "commit_message": "T1.5b: harden build_europe.py for real Windows pyvalhalla, Geofabrik, Planetiler and eurorig-pack runs",
+      "max_turns": 35,
+      "run_budget": 900
+    },
+    {
       "id": "T5.1",
       "spec": "tasks/T5.1_eu_nap_live_aggregator.md",
       "skills": "eurorig-worker,ponytail,caveman,android-valhalla-maplibre",
