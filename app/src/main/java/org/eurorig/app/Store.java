@@ -11,6 +11,11 @@ final class Store {
     static final java.util.List<Graph.Node> viaPoints=new java.util.ArrayList<>();
     static volatile Graph graph;
     static NativeRouter nativeRouter;
+    /** Pack v3 multi-region state. Null until load() finds installed packs or fails to start the engine. */
+    static RegionStore regionStore;
+    static FederatedSearch federatedSearch;
+    static LocalOverrideStore localOverrides;
+    static final DrivingTimeTracker drivingTime=new DrivingTimeTracker();
     private static CountryRouteOptions countryRouteOptions;
     /** Overlay filter: false shows only records that affect the current truck. */
     static boolean showAllRestrictions;
@@ -133,6 +138,14 @@ final class Store {
         countryRouteOptions=new CountryRouteOptions(context);
         NavigationSettings.reload(context);
         RegionPackages.cleanupStale(context);
+        regionStore=new RegionStore(context);
+        localOverrides=new LocalOverrideStore(context.getFilesDir());
+        if(graph==null&&regionStore.isReadyForRouting()){
+            // Pack v3 auto-activation: one shared tile tree serves every installed country at once.
+            nativeRouter=new NativeRouter(context,regionStore);
+            federatedSearch=new FederatedSearch(regionStore.installedSearchDbs());
+            graph=europeanEnvelope();
+        }
         if(graph==null) {
             SharedPreferences settings=context.getSharedPreferences("settings",0);
             if(settings.getBoolean("native",false)){
@@ -209,8 +222,39 @@ final class Store {
     @android.annotation.SuppressLint("ApplySharedPref") // Worker-thread commit precedes a map switch and must survive process termination.
     static void closeNative(Context c){
         if(nativeRouter!=null){nativeRouter.close();nativeRouter=null;}
+        if(federatedSearch!=null){federatedSearch.close();federatedSearch=null;}
         if(display!=null){display.close();display=null;}
         c.getSharedPreferences("settings",0).edit().putBoolean("native",false).commit();
+    }
+    /** Rebuilds all Pack v3 state after an install or uninstall: shared tiles, engine, federated search and endpoints. */
+    static synchronized void reloadV3(Context context){
+        if(nativeRouter!=null){nativeRouter.close();nativeRouter=null;}
+        if(federatedSearch!=null){federatedSearch.close();federatedSearch=null;}
+        regionStore=new RegionStore(context);
+        localOverrides=new LocalOverrideStore(context.getFilesDir());
+        if(regionStore.isReadyForRouting()){
+            try{nativeRouter=new NativeRouter(context,regionStore);}
+            catch(IOException engineFailure){android.util.Log.w("Store","Pack v3 reload failed: "+engineFailure.getMessage());}
+            federatedSearch=new FederatedSearch(regionStore.installedSearchDbs());
+        }
+        graph=europeanEnvelope();
+        route=null;routeChoices=java.util.Collections.emptyList();progressRoute=null;arrived=false;
+        navigating=false;simulating=false;travelled=0;remaining=0;speed=0;guidance="Choose your destination";
+        start=0;end=Math.min(3,graph.nodes.length-1);originChosen=false;destinationChosen=false;originFromGps=false;viaPoints.clear();
+        lat=Double.NaN;lon=Double.NaN;bearing=Double.NaN;fixTime=0;fixAccuracy=Float.NaN;
+        syncSession();
+    }
+    /** Synthetic European envelope so map, coordinate and endpoint flows work without a country pack. */
+    private static Graph europeanEnvelope(){
+        double[][] coords={{44.4268,26.1025},{48.2082,16.3738},{47.4979,19.0402},
+            {52.5200,13.4050},{41.9028,12.4964},{48.8566,2.3522},
+            {50.4501,30.5234},{42.6977,23.3219},{37.9838,23.7275},
+            {51.5074,-0.1278},{41.0082,28.9784},{59.3293,18.0686}};
+        String[] names={"Bucharest","Vienna","Budapest","Berlin","Rome","Paris",
+            "Kyiv","Sofia","Athens","London","Istanbul","Stockholm"};
+        Graph.Node[] nodes=new Graph.Node[names.length];
+        for(int i=0;i<names.length;i++)nodes[i]=new Graph.Node(coords[i][0],coords[i][1],names[i]);
+        return new Graph("Europe (Pack v3)","© OpenStreetMap contributors · ODbL 1.0","Continental build",false,nodes,new Graph.Edge[0],java.util.Collections.emptyList());
     }
     // Read legacy floats as their entered decimal value, avoiding float expansion at a road limit.
     private static double measurement(SharedPreferences p,String key,double fallback){

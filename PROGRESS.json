@@ -260,7 +260,7 @@
         "T2.5"
       ],
       "status": "done",
-      "note": "Batch task done",
+      "note": "Batch task done (commit c7861ba)",
       "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-103205_T5.1_retry_1.json"
     },
     {
@@ -284,9 +284,9 @@
         "T4.1",
         "T5.2"
       ],
-      "status": "pending",
-      "note": null,
-      "receipt": null
+      "status": "done",
+      "note": "Batch task done",
+      "receipt": "D:\\AI\\EuroRig\\.orchestrator\\receipts\\20261216-103345_T5.3_europe_map_manager_and_v3_wiring.json"
     },
     {
       "id": "T5.4",

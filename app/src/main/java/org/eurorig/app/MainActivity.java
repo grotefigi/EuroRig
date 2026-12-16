@@ -54,8 +54,9 @@ public final class MainActivity extends Activity {
     private boolean guidanceWasActive;
     private Button plan, drive;
     private RoadMapView map;
-    private final Handler main=new Handler(Looper.getMainLooper());
-    private boolean busy, simulating, resumed;
+    private CabHudView cabHud;
+    final Handler main=new Handler(Looper.getMainLooper());
+    boolean busy, simulating, resumed;
     private boolean previouslyActive;
     private boolean resumePromptShowing,resumeRequested,resumeAfterPlan;
     private Graph displayedGraph;
@@ -75,11 +76,13 @@ public final class MainActivity extends Activity {
         if(!resumed)return;
         boolean active=simulating||Store.navigating||MapDownloadService.running;
         if(simulating) simulationTick();
+        if(Store.navigating){long now=SystemClock.elapsedRealtime();if(drivingLastTick>0){drivingAccumulatorMs+=now-drivingLastTick;while(drivingAccumulatorMs>=1000){Store.drivingTime.recordDrivingSeconds(1);drivingAccumulatorMs-=1000;}}drivingLastTick=now;}else{drivingLastTick=0;drivingAccumulatorMs=0;}
         if(active||previouslyActive)refresh();
         else {if(pendingGps==null)resumeTracking();updateLocationStatus();if(map!=null)map.updatePosition();}
         previouslyActive=simulating||Store.navigating||MapDownloadService.running;
         main.postDelayed(this,simulating?200:Store.navigating?500:1500);
     }};
+    private long drivingLastTick,drivingAccumulatorMs;
     @Override protected void attachBaseContext(Context base){
         int choice=base.getSharedPreferences("settings",0).getInt("app_language",0);
         if(choice==0){super.attachBaseContext(base);return;}
@@ -156,7 +159,8 @@ public final class MainActivity extends Activity {
          Button search=button(getString(R.string.action_search),()->{if(Store.graph==null)mapsDialog();else search(false);});search.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);search.setTextSize(18);search.setContentDescription(getString(R.string.search_accessibility));
         android.graphics.drawable.Drawable glass=getDrawable(R.drawable.ic_search_glass);glass.setTint(LIME);glass.setBounds(0,0,dp(24),dp(24));search.setCompoundDrawablesRelative(glass,null,null,null);search.setCompoundDrawablePadding(dp(12));search.setBackgroundColor(Color.TRANSPARENT);searchBar.addView(search,new LinearLayout.LayoutParams(0,dp(48),1));
          menuButton=button("☰",this::navigationMenu);menuButton.setTextSize(25);menuButton.setContentDescription(getString(R.string.navigation_menu_accessibility));menuButton.setBackground(background(darkMode?0xff3b2b1f:0xffe7d5be,22));searchBar.addView(menuButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        FrameLayout.LayoutParams searchPos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-136)):-1,dp(56),Gravity.TOP|Gravity.START);searchPos.setMargins(dp(12),dp(12),dp(12),0);root.addView(searchBar,searchPos);
+        cabHud=new CabHudView(this);cabHud.onToggleCamera=()->{if(map!=null)map.setHeadingUp3D(!map.isHeadingUp3D());};cabHud.onMarkRestriction=this::markRestrictionDialog;root.addView(cabHud,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.START));
+        FrameLayout.LayoutParams searchPos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-136)):-1,dp(56),Gravity.TOP|Gravity.START);searchPos.setMargins(dp(12),dp(76),dp(12),0);root.addView(searchBar,searchPos);
 
         idlePanel=vertical();routeCard=vertical();idlePanel.addView(routeCard);
 
@@ -168,9 +172,9 @@ public final class MainActivity extends Activity {
         profileDivider(vehicle);vehicle.addView(profileCell(R.drawable.ic_profile_height,profileHeight),new LinearLayout.LayoutParams(dp(86),dp(54)));
         vehicleSummary.addView(vehicle);profileMassWarning=text("",12,darkMode?0xffffb59d:0xffa63b26);profileMassWarning.setPadding(dp(12),0,dp(12),dp(8));profileMassWarning.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);vehicleSummary.addView(profileMassWarning);
         modeButton=button("Options",this::routingOptions);modeButton.setVisibility(View.GONE);LinearLayout.LayoutParams pill=new LinearLayout.LayoutParams(-1,-2);pill.topMargin=0;routeCard.addView(vehicleSummary,pill);status=text(getString(R.string.status_opening_maps),12,MUTED);status.setPadding(dp(12),dp(4),0,0);idlePanel.addView(status);locationStatus=text("",12,MUTED);locationStatus.setPadding(dp(12),dp(4),dp(12),dp(4));locationStatus.setOnClickListener(v->requestCurrentLocation());idlePanel.addView(locationStatus);
-        FrameLayout.LayoutParams idlePos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-200)):-1,-2,Gravity.TOP|Gravity.START);idlePos.setMargins(dp(12),dp(76),dp(12),0);root.addView(idlePanel,idlePos);
-        planningHeader=vertical();planningHeader.setPadding(dp(16),dp(8),dp(16),dp(12));planningHeader.setBackground(background(darkMode?0xff101010:PANEL,22));LinearLayout plannerTitle=new LinearLayout(this);plannerTitle.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(getString(R.string.route_planner_title),18,TEXT);plannerTitle.addView(heading,new LinearLayout.LayoutParams(0,dp(48),1));plannerTitle.addView(button(getString(R.string.route_edit_route),this::planner),new LinearLayout.LayoutParams(dp(72),dp(48)));planningHeader.addView(plannerTitle);routeEndpoints=text("",16,TEXT);routeEndpoints.setPadding(dp(4),dp(6),0,dp(4));routeEndpoints.setOnClickListener(v->planner());planningHeader.addView(routeEndpoints);FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-200)):-1,-2,Gravity.TOP|Gravity.START);hp.setMargins(dp(12),dp(12),dp(12),0);root.addView(planningHeader,hp);
-        guidancePanel=vertical();guidancePanel.setPadding(dp(18),dp(14),dp(18),dp(14));guidancePanel.setBackground(background(0xffb94d10,18));maneuverDistance=text("",34,0xfffff6eb);maneuverDistance.setTypeface(Typeface.DEFAULT,Typeface.BOLD);guidancePanel.addView(maneuverDistance);instruction=text(getString(R.string.navigation_choose_destination),22,0xfffff6eb);instruction.setMaxLines(3);instruction.setOnClickListener(v->routeDialog());guidancePanel.addView(instruction);currentStreet=text("",13,0xfffff6eb);guidancePanel.addView(currentStreet);laneGuidance=new LaneGuidanceView(this);guidancePanel.addView(laneGuidance,new LinearLayout.LayoutParams(-1,dp(90)));FrameLayout.LayoutParams guidePos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,(width-92)*.5f)):-1,-2,Gravity.TOP|Gravity.START);guidePos.setMargins(dp(12),dp(76),dp(12),0);root.addView(guidancePanel,guidePos);
+        FrameLayout.LayoutParams idlePos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-200)):-1,-2,Gravity.TOP|Gravity.START);idlePos.setMargins(dp(12),dp(140),dp(12),0);root.addView(idlePanel,idlePos);
+        planningHeader=vertical();planningHeader.setPadding(dp(16),dp(8),dp(16),dp(12));planningHeader.setBackground(background(darkMode?0xff101010:PANEL,22));LinearLayout plannerTitle=new LinearLayout(this);plannerTitle.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(getString(R.string.route_planner_title),18,TEXT);plannerTitle.addView(heading,new LinearLayout.LayoutParams(0,dp(48),1));plannerTitle.addView(button(getString(R.string.route_edit_route),this::planner),new LinearLayout.LayoutParams(dp(72),dp(48)));planningHeader.addView(plannerTitle);routeEndpoints=text("",16,TEXT);routeEndpoints.setPadding(dp(4),dp(6),0,dp(4));routeEndpoints.setOnClickListener(v->planner());planningHeader.addView(routeEndpoints);FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-200)):-1,-2,Gravity.TOP|Gravity.START);hp.setMargins(dp(12),dp(140),dp(12),0);root.addView(planningHeader,hp);
+        guidancePanel=vertical();guidancePanel.setPadding(dp(18),dp(14),dp(18),dp(14));guidancePanel.setBackground(background(0xffb94d10,18));maneuverDistance=text("",34,0xfffff6eb);maneuverDistance.setTypeface(Typeface.DEFAULT,Typeface.BOLD);guidancePanel.addView(maneuverDistance);instruction=text(getString(R.string.navigation_choose_destination),22,0xfffff6eb);instruction.setMaxLines(3);instruction.setOnClickListener(v->routeDialog());guidancePanel.addView(instruction);currentStreet=text("",13,0xfffff6eb);guidancePanel.addView(currentStreet);laneGuidance=new LaneGuidanceView(this);guidancePanel.addView(laneGuidance,new LinearLayout.LayoutParams(-1,dp(90)));FrameLayout.LayoutParams guidePos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,(width-92)*.5f)):-1,-2,Gravity.TOP|Gravity.START);guidePos.setMargins(dp(12),dp(140),dp(12),0);root.addView(guidancePanel,guidePos);
         journeyPanel=vertical();journeyPanel.setPadding(dp(14),dp(10),dp(14),dp(10));journeyPanel.setBackground(background(darkMode?0xff101010:PANEL,18));
         alternativeTabs=new LinearLayout(this);journeyPanel.addView(alternativeTabs,new LinearLayout.LayoutParams(-1,-2));shownChoices=Collections.emptyList();shownChoice=null;
          endpoints=text(getString(R.string.route_choose_endpoints),15,TEXT);endpoints.setPadding(dp(4),dp(5),dp(4),dp(5));endpoints.setContentDescription(getString(R.string.route_endpoints_accessibility));endpoints.setOnClickListener(v->planner());journeyPanel.addView(endpoints);
@@ -192,7 +196,7 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar){getSharedPreferences("settings",0).edit().putInt("simulation_speed",simulationSpeed).apply();}
         });simulationSpeedControls.addView(simulationSpeedSlider,new LinearLayout.LayoutParams(-1,dp(40)));simulationPanel.addView(simulationSpeedControls);journeyPanel.addView(simulationPanel);
          TextView attribution=text(new File(getFilesDir(),"romania.mbtiles").isFile()?"© OpenStreetMap · © OpenMapTiles":"© OpenStreetMap contributors",12,MUTED);attribution.setGravity(Gravity.CENTER);attribution.setPadding(0,dp(4),0,0);attribution.setOnClickListener(v->about());attribution.setContentDescription(getString(R.string.map_attribution_accessibility));journeyPanel.addView(attribution);
-        routeNotice=text("",13,darkMode?0xffe58c76:0xffb94935);routeNotice.setPadding(dp(4),dp(4),dp(4),0);routeNotice.setMaxLines(2);routeNotice.setOnClickListener(v->routeDialog());routeNotice.setBackground(background(0xffff941a,12));routeNotice.setTextColor(0xff141414);routeNotice.setPadding(dp(12),dp(10),dp(12),dp(10));if(wide){FrameLayout.LayoutParams noticePos=new FrameLayout.LayoutParams(dp(Math.max(200,width-Math.min(480,width-200)-36)),-2,Gravity.TOP|Gravity.END);noticePos.setMargins(dp(12),dp(12),dp(12),0);root.addView(routeNotice,noticePos);}else planningHeader.addView(routeNotice);
+        routeNotice=text("",13,darkMode?0xffe58c76:0xffb94935);routeNotice.setPadding(dp(4),dp(4),dp(4),0);routeNotice.setMaxLines(2);routeNotice.setOnClickListener(v->routeDialog());routeNotice.setBackground(background(0xffff941a,12));routeNotice.setTextColor(0xff141414);routeNotice.setPadding(dp(12),dp(10),dp(12),dp(10));if(wide){FrameLayout.LayoutParams noticePos=new FrameLayout.LayoutParams(dp(Math.max(200,width-Math.min(480,width-200)-36)),-2,Gravity.TOP|Gravity.END);noticePos.setMargins(dp(12),dp(76),dp(12),0);root.addView(routeNotice,noticePos);}else planningHeader.addView(routeNotice);
         FrameLayout.LayoutParams bottomPos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,(width-24)*.46f)):-1,-2,Gravity.BOTTOM|Gravity.START);bottomPos.setMargins(dp(12),0,dp(12),dp(12));root.addView(journeyPanel,bottomPos);
         placePanel=vertical();placePanel.setPadding(dp(18),dp(14),dp(18),dp(14));placePanel.setBackground(background(PANEL,22));placeTitle=text(getString(R.string.place_selected),22,TEXT);placeTitle.setTypeface(null,Typeface.BOLD);placePanel.addView(placeTitle);placeCoordinates=text("",14,MUTED);placeCoordinates.setPadding(0,dp(8),0,dp(12));placePanel.addView(placeCoordinates);placePanel.addView(button(getString(R.string.action_get_directions),()->{Graph.Node point=previewPoint;if(point==null)return;chooseJourneyPoint(point,0);previewPoint=null;map.clearSearchPoint();refresh();if(Store.originChosen)calculate();else planner();}),new LinearLayout.LayoutParams(-1,dp(54)));placePanel.addView(button(getString(R.string.action_close_dialog),()->{previewPoint=null;map.clearSearchPoint();refresh();}),new LinearLayout.LayoutParams(-1,dp(48)));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(wide?dp(480):-1,-2,Gravity.BOTTOM|Gravity.START);pp.setMargins(dp(12),0,dp(12),dp(12));root.addView(placePanel,pp);
         recenter=new RecenterControl(this,()->tryRecenter(false));recenter.setOnClickListener(v->tryRecenter(true));FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(220),dp(56),Gravity.BOTTOM|Gravity.START);rp.setMargins(dp(12),0,dp(12),dp(12));root.addView(recenter,rp);recenter.setVisibility(browseAway?View.VISIBLE:View.GONE);if(browseAway&&browseDeadline>0)recenter.start(browseDeadline);
@@ -364,7 +368,7 @@ public final class MainActivity extends Activity {
         ParkingAccess.Match next=nextParking();
         if(next!=null)ParkingUi.details(this,next.site);else ParkingUi.list(this);
     }
-    private void refresh(){try{
+    void refresh(){try{
         refreshParkingText();
         Graph g=Store.graph;boolean active=Store.navigating||simulating;
         boolean compact=getResources().getConfiguration().screenHeightDp<560&&getResources().getConfiguration().screenHeightDp>getResources().getConfiguration().screenWidthDp;
@@ -427,7 +431,64 @@ public final class MainActivity extends Activity {
         if(active&&fresh)map.updatePosition();else map.invalidate();
         if(!active)guidanceWasActive=false;updateMapControls();
         if(active)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        updateCabHud();
     }finally{refreshInterface();updateLocationStatus();}}
+    /** Refresh the glanceable cab HUD from live routing state, EC 561 timers and country rules. */
+    private void updateCabHud(){
+        if(cabHud==null)return;
+        CabHudState.Snapshot snapshot=null;
+        Router.Route route=Store.route;
+        if(route!=null&&!route.edges.isEmpty()&&route.navigation!=null){
+            int edge=NavigationData.edgeAt(route,Store.travelled);
+            NavigationData.Road road=route.navigation.road(edge);
+            String maneuver="Continue";double metresToNext=-1;
+            for(NavigationData.Event event:route.navigation.events){if(event.metres>=Store.travelled){maneuver=event.label.isEmpty()?"Continue":event.label;metresToNext=event.metres-Store.travelled;break;}}
+            String country=route.countries.isEmpty()?"":route.countries.get(0);
+            String nextCountry=route.countries.size()>1&&!route.countries.get(1).equals(country)?route.countries.get(1):null;
+            EuropeTruckRules.RoadClass roadClass=road.kind.contains("motorway")?EuropeTruckRules.RoadClass.MOTORWAY
+                    :road.kind.contains("trunk")?EuropeTruckRules.RoadClass.TRUNK
+                    :road.kind.contains("primary")||road.kind.contains("secondary")?EuropeTruckRules.RoadClass.RURAL:EuropeTruckRules.RoadClass.URBAN;
+            java.time.LocalDateTime now=java.time.LocalDateTime.now();
+            double remainingSeconds=route.seconds*Store.remaining/Math.max(1,route.metres);
+            snapshot=CabHudState.build(maneuver,road.name,"","",metresToNext<0?0:metresToNext,
+                    (int)Math.round(Double.isFinite(Store.speed)?Store.speed:0),(int)road.speedLimit,
+                    country,nextCountry,roadClass,java.time.DayOfWeek.from(now),now.getHour(),
+                    Store.truck,Collections.emptyList(),Store.remaining,remainingSeconds);
+        }
+        cabHud.update(snapshot,Store.drivingTime.urgency(),Store.drivingTime.remainingContinuousSec(),map!=null&&map.isHeadingUp3D());
+    }
+    /** One-tap restriction report: persists a local override and copies the structured OSM Note. */
+    private void markRestrictionDialog(){
+        double[] point=currentMarkPoint();
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(8),dp(20),dp(8));
+        Spinner kind=new Spinner(this);kind.setContentDescription("Restriction type");
+        kind.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Height limit","Weight limit","Truck ban","ADR prohibited"}));
+        box.addView(text("What did you find?",13,MUTED));box.addView(kind);
+        EditText value=new EditText(this);value.setSingleLine();value.setHint("Limit value in metres or tonnes");value.setContentDescription("Restriction limit");box.addView(value);
+        EditText note=new EditText(this);note.setSingleLine();note.setHint("Optional note for the OSM community");box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Mark restriction").setView(box).setNegativeButton(R.string.action_cancel,null).setPositiveButton(R.string.action_save,(d,w)->{
+            int position=kind.getSelectedItemPosition();
+            LocalRestrictionOverrides.Kind type=position==0?LocalRestrictionOverrides.Kind.MAX_HEIGHT:position==1?LocalRestrictionOverrides.Kind.MAX_WEIGHT:position==2?LocalRestrictionOverrides.Kind.HGV_NO:LocalRestrictionOverrides.Kind.ADR_PROHIBITED;
+            double limit=type==LocalRestrictionOverrides.Kind.HGV_NO||type==LocalRestrictionOverrides.Kind.ADR_PROHIBITED?0:parseLimit(value.getText().toString());
+            if(limit<0){error("Enter the limit as a number.");return;}
+            try{
+                LocalRestrictionOverrides.Entry entry=new LocalRestrictionOverrides.Entry(null,0,point[0],point[1],limit,type,note.getText().toString(),System.currentTimeMillis());
+                Store.localOverrides.add(entry);
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OSM Note",entry.toOsmNoteText()));
+                Toast.makeText(this,"Restriction saved locally. OSM Note copied - paste it at openstreetmap.org/note/new.",Toast.LENGTH_LONG).show();
+            }catch(IOException failure){error("Could not save the restriction: "+failure.getMessage());}
+        }).show();
+    }
+    private double parseLimit(String raw){try{return Double.parseDouble(raw.trim().replace(',','.'));}catch(NumberFormatException invalid){return -1;}}
+    /** Best available point to pin a reported restriction: fresh GPS, route midpoint, or map centre. */
+    private double[] currentMarkPoint(){
+        if(Double.isFinite(Store.lat)&&Double.isFinite(Store.lon))return new double[]{Store.lat,Store.lon};
+        Router.Route route=Store.route;
+        if(route!=null&&!route.edges.isEmpty()){Graph.Edge edge=route.edges.get(route.edges.size()/2);Graph.Node a=route.graph.nodes[edge.from],b=route.graph.nodes[edge.to];return new double[]{(a.lat+b.lat)/2,(a.lon+b.lon)/2};}
+        if(Store.graph!=null&&Store.graph.nodes.length>0)return new double[]{Store.graph.nodes[0].lat,Store.graph.nodes[0].lon};
+        return new double[]{48.3794,31.1655};
+    }
     private String label(int node){if(Store.graph==null)return "";Graph.Node n=Store.graph.nodes[node];return n.label.isEmpty()?String.format(Locale.ROOT,"%.5f, %.5f",n.lat,n.lon):n.label;}
     private String nonempty(String value,String fallback){return value==null||value.isEmpty()?fallback:value;}
     private String duration(double seconds){long minutes=Math.max(1,Math.round(seconds/60));return minutes<60?String.format(Locale.getDefault(),"%d min",minutes):String.format(Locale.getDefault(),"%d h %02d min",minutes/60,minutes%60);}
@@ -454,7 +515,52 @@ public final class MainActivity extends Activity {
     boolean canChangeMap(){if(busy||Store.installing){Toast.makeText(this,R.string.route_wait_for_load,Toast.LENGTH_SHORT).show();return false;}if(Store.navigating||simulating){error(R.string.route_stop_before_change);return false;}return true;}
     private boolean editable(){if(busy||Store.installing){Toast.makeText(this,R.string.route_wait_for_load,Toast.LENGTH_SHORT).show();return false;}if(Store.navigating||simulating){error(R.string.route_stop_before_change);return false;}if(Store.graph==null){mapsDialog();return false;}return true;}
     private void choosePoint(int node){new AlertDialog.Builder(this).setTitle(label(node)).setItems(new String[]{getString(R.string.route_set_destination),getString(R.string.route_set_start),getString(R.string.route_save_favourite)},(d,i)->{if(i==2){saveFavourite(node);return;}selectedPoint(node,i==1);}).show();}
-    private void search(boolean starting){if(editable())journeyUi.search(starting?1:0);}
+    private void search(boolean starting){
+        if(!editable())return;
+        // Pack v3 active: federated search queries every installed country's FTS5 database at once.
+        if(Store.federatedSearch!=null&&Store.graph!=null){runFederatedSearchPrompt(starting);return;}
+        journeyUi.search(starting?1:0);
+    }
+    /** Federated multi-country search prompt: exact coordinates, free text and truck POI categories. */
+    private void runFederatedSearchPrompt(boolean starting){
+        EditText field=new EditText(this);field.setSingleLine();field.setHint("City, place or coordinates (44.4268, 26.1025)");
+        new AlertDialog.Builder(this).setTitle(starting?getString(R.string.search_title_starting_point):getString(R.string.search_title_destination))
+            .setView(field).setNegativeButton(R.string.action_cancel,null)
+            .setPositiveButton(getString(R.string.action_search),(d,w)->runFederatedSearch(field.getText().toString(),starting)).show();
+    }
+    private void runFederatedSearch(String raw,boolean starting){
+        String query=raw.trim();if(query.isEmpty())return;
+        final int generation=++requestGeneration;
+        Store.mapWorker.execute(()->{
+            double[] coordinates=SearchQuery.parseCoordinates(query);
+            if(coordinates!=null){
+                Graph.Node node=new Graph.Node(coordinates[0],coordinates[1],query);
+                main.post(()->{if(generation!=requestGeneration||isDestroyed())return;chooseJourneyPoint(node,starting?1:0);});
+                return;
+            }
+            double refLat=Double.isFinite(Store.lat)?Store.lat:(Store.graph.nodes.length>0?Store.graph.nodes[Store.start].lat:48.0);
+            double refLon=Double.isFinite(Store.lon)?Store.lon:(Store.graph.nodes.length>0?Store.graph.nodes[Store.end].lon:15.0);
+            List<SearchQuery.Hit> hits=new ArrayList<>(Store.federatedSearch.search(query,null,refLat,refLon,30));
+            String lower=query.toLowerCase(Locale.ROOT);
+            Set<String> categories=new HashSet<>();
+            if(lower.contains("parking"))categories.add("truck_parking");
+            if(lower.contains("fuel"))categories.add("truck_fuel");
+            if(lower.contains("rest"))categories.add("rest_area");
+            if(!categories.isEmpty())hits.addAll(Store.federatedSearch.nearbyTruckPois(refLat,refLon,50000,categories,10));
+            final List<SearchQuery.Hit> merged=SearchQuery.mergeAndRank(hits,refLat,refLon,30);
+            main.post(()->{if(generation!=requestGeneration||isDestroyed())return;showFederatedResults(merged,starting);});
+        });
+    }
+    private void showFederatedResults(List<SearchQuery.Hit> hits,boolean starting){
+        if(hits.isEmpty()){error(getString(R.string.status_no_address));return;}
+        String[] labels=new String[hits.size()];
+        for(int i=0;i<hits.size();i++)labels[i]=hits.get(i).displayTitle();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.search_title_search)).setItems(labels,(d,index)->{
+            SearchQuery.Hit hit=hits.get(index);
+            Graph.Node node=new Graph.Node(hit.lat,hit.lon,hit.label.isEmpty()?hit.name:hit.label);
+            chooseJourneyPoint(node,starting?1:0);
+        }).setNegativeButton(R.string.action_cancel,null).show();
+    }
     private void truckDialog(){if(canChangeMap())pages.profiles();}
     private void legacyTruckDialog(){
         ScrollView scroll=new ScrollView(this);LinearLayout box=vertical();box.setPadding(dp(20),dp(8),dp(20),dp(8));scroll.addView(box);
@@ -588,7 +694,7 @@ public final class MainActivity extends Activity {
     }
     void mapsDialog(){pages.maps();}
     void importCartography(){if(canChangeMap())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),204);}
-    private void cartographyInstalled(){if(isDestroyed())return;RoadMapView.resetTiles();RoadMapView old=map;buildUi();map.setGraph(Store.graph);map.restoreCamera(old);old.dispose();busy=false;refresh();}
+    void cartographyInstalled(){if(isDestroyed())return;RoadMapView.resetTiles();RoadMapView old=map;buildUi();map.setGraph(Store.graph);map.restoreCamera(old);old.dispose();busy=false;refresh();}
     void legacyMapsDialog(){
         TextView progress=text(MapDownloadService.status,14,TEXT);progress.setPadding(dp(24),dp(12),dp(24),dp(12));
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout box=vertical();box.setBackgroundColor(BG);box.setPadding(dp(16),dp(12),dp(16),dp(12));TextView title=text("Offline maps",20,TEXT);box.addView(title);progress.setMaxLines(4);box.addView(progress);
@@ -679,9 +785,22 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
         final android.net.Uri uri=data.getData();if(request==203){pages.photoResult(uri);return;}
         if(request==204){
-            if(!canChangeMap()||!Store.beginInstall())return;busy=true;refresh();Store.mapWorker.execute(()->{
-                try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open map detail");Cartography.install(this,in);main.post(this::cartographyInstalled);}
-                catch(IOException|RuntimeException e){main.post(()->{busy=false;if(!isDestroyed()){refresh();error("Map detail import: "+e.getMessage());}});}finally{Store.installing=false;}
+            if(!canChangeMap()||!Store.beginInstall())return;busy=true;refresh();Store.worker.execute(()->{
+                File temporary=new File(getFilesDir(),"v3-import.tmp");
+                boolean installed=false;String failure="";
+                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temporary)){
+                    if(in==null)throw new IOException("Cannot open the selected file");
+                    byte[] buffer=new byte[65536];long total=0;int n;
+                    while((n=in.read(buffer))!=-1){total+=n;if(total>2L*1024*1024*1024)throw new IOException("Pack exceeds the 2 GB limit");out.write(buffer,0,n);}
+                }catch(IOException|RuntimeException e){failure=e.getMessage();}
+                if(failure.isEmpty()){
+                    try(InputStream in=new FileInputStream(temporary)){Store.regionStore.installPack(in);installed=true;}
+                    catch(Exception e){failure=e.getMessage();}
+                }
+                if(installed){temporary.delete();Store.reloadV3(getApplicationContext());main.post(()->{if(isDestroyed())return;cartographyInstalled();Toast.makeText(MainActivity.this,"Europe pack installed. Routing and search now cover every installed country.",Toast.LENGTH_LONG).show();});return;}
+                try(InputStream in=new FileInputStream(temporary)){Cartography.install(this,in);main.post(this::cartographyInstalled);}
+                catch(IOException detailFailure){main.post(()->{busy=false;if(!isDestroyed()){refresh();error("Map import failed: "+detailFailure.getMessage());}});}
+                finally{temporary.delete();Store.installing=false;}
             });return;
         }
         if(request==202){
