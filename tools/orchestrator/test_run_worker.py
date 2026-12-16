@@ -44,6 +44,11 @@ class RunWorkerTests(unittest.TestCase):
         ]
         self.assertEqual(cmd, expected)
 
+    def test_build_hermes_cmd_with_skills(self):
+        cmd = build_hermes_cmd(self.spec, self.repo, 'qwen4-creejee', 40, 900, skills='eurorig-worker,caveman')
+        self.assertIn('-s', cmd)
+        self.assertEqual(cmd[cmd.index('-s') + 1], 'eurorig-worker,caveman')
+
     def test_dirty_tree_rejected_and_tasks_ignored(self):
         (self.repo / 'tracked.txt').write_text('modified', encoding='utf-8')
         code, receipt = run_worker(str(self.spec), str(self.repo))

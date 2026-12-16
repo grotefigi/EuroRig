@@ -36,7 +36,7 @@ def _git_exe():
 
 def is_ignored_status_path(path):
     normalized = str(path).replace('\\', '/')
-    return normalized.startswith('tasks/') or normalized.startswith('.orchestrator/')
+    return normalized == 'PROGRESS.json' or normalized.startswith('tasks/') or normalized.startswith('.orchestrator/')
 
 
 def get_dirty_paths(repo):
@@ -56,8 +56,8 @@ def get_untracked_paths(repo):
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
-def build_hermes_cmd(spec, repo, model, max_turns, run_budget):
-    return [
+def build_hermes_cmd(spec, repo, model, max_turns, run_budget, skills=None):
+    cmd = [
         'hermes', 'chat',
         '--query-file', str(Path(spec).resolve()),
         '--oneshot',
@@ -68,6 +68,9 @@ def build_hermes_cmd(spec, repo, model, max_turns, run_budget):
         '--run-budget', str(run_budget),
         '--no-restore-cwd',
     ]
+    if skills:
+        cmd += ['-s', skills]
+    return cmd
 
 
 def _git(repo, *args):
@@ -77,7 +80,7 @@ def _git(repo, *args):
 
 def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_budget=900,
                verify=None, receipt_dir='.orchestrator/receipts', allow_dirty=False,
-               rollback_on_fail=False, dry_run=False):
+               rollback_on_fail=False, dry_run=False, skills=None):
     spec = Path(spec_path)
     repo = Path(repo_path)
     if not spec.is_file():
@@ -95,7 +98,7 @@ def run_worker(spec_path, repo_path, model='qwen4-creejee', max_turns=40, run_bu
                 print('  ' + path)
             return (2, None)
 
-    cmd = build_hermes_cmd(spec, repo, model, max_turns, run_budget)
+    cmd = build_hermes_cmd(spec, repo, model, max_turns, run_budget, skills)
     if dry_run:
         print('DRY RUN command:')
         print(' '.join(cmd))
@@ -198,9 +201,11 @@ def main():
     parser.add_argument('--allow-dirty', action='store_true', help='Allow running even if git working tree is dirty')
     parser.add_argument('--rollback-on-fail', action='store_true', help='Restore repo state on failure')
     parser.add_argument('--dry-run', action='store_true', help='Validate and print the hermes command without running it')
+    parser.add_argument('--skills', default=None, help='Optional comma-separated Hermes skills to pass via -s')
     args = parser.parse_args()
     code, _ = run_worker(args.spec, args.repo, args.model, args.max_turns, args.run_budget,
-                          args.verify, args.receipt_dir, args.allow_dirty, args.rollback_on_fail, args.dry_run)
+                          args.verify, args.receipt_dir, args.allow_dirty, args.rollback_on_fail, args.dry_run,
+                          args.skills)
     raise SystemExit(code)
 
 
