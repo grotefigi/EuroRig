@@ -288,7 +288,9 @@ def slice_tiles(tile_dir, out_dir, build_id, regions=None):
 
 
 def build_search(pbf, out_db, country_code, bbox, build_id, base_only=False):
+    out_db = Path(out_db)
     out_db.parent.mkdir(parents=True, exist_ok=True)
+    out_db.unlink(missing_ok=True)
     cmd = [locate_eurorig_pack(), "build-search", "--in", str(pbf), "--out", str(out_db),
            "--country", country_code,
            f"--bbox={bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}",
@@ -346,6 +348,9 @@ def merge_base_search_dbs(db_paths, out_db):
 
 
 def scan_rules(pbf, out_db, build_id):
+    out_db = Path(out_db)
+    out_db.parent.mkdir(parents=True, exist_ok=True)
+    out_db.unlink(missing_ok=True)
     run_cmd([locate_eurorig_pack(), "scan-rules", "--in", str(pbf), "--out", str(out_db),
              "--build-id", build_id])
 
