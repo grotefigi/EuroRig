@@ -1,0 +1,305 @@
+{
+  "version": 2,
+  "scope": "all-europe-excluding-russia",
+  "corridor_proof": "romania-hungary-austria",
+  "worker_model": "qwen4-creejee",
+  "tasks": [
+    {
+      "id": "T0.1",
+      "phase": 0,
+      "title": "Workspace & Toolchain Setup",
+      "deps": [],
+      "status": "done",
+      "note": "Cloned to D:/AI/EuroRig, JDK 21 + SDK 36 + Python 3.12 bootstrapped",
+      "receipt": null
+    },
+    {
+      "id": "T0.2",
+      "phase": 0,
+      "title": "Local Worker Runner Harness",
+      "deps": [
+        "T0.1"
+      ],
+      "status": "done",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T0.3",
+      "phase": 0,
+      "title": "Retire Legacy Docs & Initialize v2 Tracker",
+      "deps": [
+        "T0.2"
+      ],
+      "status": "done",
+      "note": "v2 ROADMAP.md, CLAUDE.md, PROGRESS.json and progress.py active (11/11 tests)",
+      "receipt": ".orchestrator/receipts/20261216-090525_T0.3_roadmap_cleanup.json"
+    },
+    {
+      "id": "T1.1",
+      "phase": 1,
+      "title": "Pack v3 Specification & Schema",
+      "deps": [],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T1.2",
+      "phase": 1,
+      "title": "OSM PBF Restriction Pre-Processor",
+      "deps": [
+        "T1.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T1.3",
+      "phase": 1,
+      "title": "Planetiler EuroRig Vector Profile",
+      "deps": [
+        "T1.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T1.4",
+      "phase": 1,
+      "title": "Compact FTS5 Geocoder Builder",
+      "deps": [
+        "T1.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T1.5",
+      "phase": 1,
+      "title": "Continental Slicer & 3-Country RO-HU-AT Proof",
+      "deps": [
+        "T1.2",
+        "T1.3",
+        "T1.4"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T2.1",
+      "phase": 2,
+      "title": "Multi-Region Store & Tile Ref-Counter",
+      "deps": [
+        "T1.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T2.2",
+      "phase": 2,
+      "title": "Multi-Archive MapLibre Tile Server",
+      "deps": [
+        "T2.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T2.3",
+      "phase": 2,
+      "title": "GPU Truck Restriction & POI Map Layers",
+      "deps": [
+        "T1.3",
+        "T2.2"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T2.4",
+      "phase": 2,
+      "title": "Multi-Country FTS5 Search Engine",
+      "deps": [
+        "T1.4",
+        "T2.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T2.5",
+      "phase": 2,
+      "title": "Scalable Continental NativeRouter",
+      "deps": [
+        "T1.5",
+        "T2.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T3.1",
+      "phase": 3,
+      "title": "Europe Country Truck Rules Engine",
+      "deps": [
+        "T0.3"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T3.2",
+      "phase": 3,
+      "title": "Full Truck, Trailer, Euro-Class & ADR Model",
+      "deps": [
+        "T3.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T3.3",
+      "phase": 3,
+      "title": "Multi-Stop (10+ Stops) & Audited Alternatives",
+      "deps": [
+        "T2.5",
+        "T3.2"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T3.4",
+      "phase": 3,
+      "title": "100-Corridor European CI Regression Suite",
+      "deps": [
+        "T2.5",
+        "T3.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T4.1",
+      "phase": 4,
+      "title": "Kotlin + Clean State Architecture",
+      "deps": [
+        "T2.5"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T4.2",
+      "phase": 4,
+      "title": "3D Heading-Up Camera & Tunnel Dead-Reckoning",
+      "deps": [
+        "T4.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T4.3",
+      "phase": 4,
+      "title": "Heading-Aware Map Matching & Calm Rerouting",
+      "deps": [
+        "T4.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T4.4",
+      "phase": 4,
+      "title": "Truck Cab HUD & European Localization",
+      "deps": [
+        "T4.2",
+        "T4.3",
+        "T3.1"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T4.5",
+      "phase": 4,
+      "title": "EC 561/2006 Driving-Time, Parking & Driver Overrides",
+      "deps": [
+        "T4.3",
+        "T2.4"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T5.1",
+      "phase": 5,
+      "title": "Optional Free EU NAP / DATEX II Aggregator",
+      "deps": [
+        "T2.5"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T5.2",
+      "phase": 5,
+      "title": "Full 42-Country Europe Map Build & Hosting",
+      "deps": [
+        "T1.5",
+        "T3.4"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T5.3",
+      "phase": 5,
+      "title": "European Map Manager UI & Storage Polish",
+      "deps": [
+        "T2.1",
+        "T4.1",
+        "T5.2"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    },
+    {
+      "id": "T5.4",
+      "phase": 5,
+      "title": "Soak Testing, Release Signing & Road Validation",
+      "deps": [
+        "T4.4",
+        "T4.5",
+        "T5.3"
+      ],
+      "status": "pending",
+      "note": null,
+      "receipt": null
+    }
+  ]
+}

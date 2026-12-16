@@ -19,3 +19,4 @@ work/
 /build*.log
 /docs/a1-audit-inputs/
 .orchestrator/
+graphify-out/

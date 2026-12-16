@@ -1,7 +1,8 @@
-# EuroRig project handover
+# EuroRig v2 — All-Europe Offline Truck Navigation
 
-Read [the current handover](docs/HANDOVER-CLAUDE-2026-10-27.md), [the roadmap](ROADMAP.md), and [the progress ledger](docs/planning/progress/codex.json) before changing the project. Treat historical planning documents as dated records.
-
-Use the approved native interface and original EuroRig code. Preserve private device data, reference material, map packages, credentials and local receipts outside Git. Do not claim that a route is legally safe, a country is fully covered, or a release is ready without the required evidence. Keep changes focused, preserve uncommitted work, and run checks appropriate to the changed behavior.
-
-The owner wants one roadmap package at a time. If 40 minutes pass without significant progress, record the obstacle and proceed to the next package; unresolved dependencies still prevent acceptance.
+- **Active Roadmap:** [ROADMAP.md](ROADMAP.md) (replaces legacy RO-MD roadmap; old state preserved at git tag `v1-legacy-baseline`).
+- **Live Progress:** `PROGRESS.json` — inspect with `python tools/orchestrator/progress.py status`.
+- **Local Worker Harness:** `python tools/orchestrator/run_worker.py --spec tasks/<spec>.md --verify "<cmd>"` (and `run_batch.py` for multi-task autonomous batches on `qwen4-creejee` via Hermes).
+- **Codebase AST Graph:** `graphify-out/GRAPH_REPORT.md` (generated locally by `graphify`).
+- **Core Stack (v2):** Embedded Valhalla Mobile (`0.6.3`) on a shared multi-country `tile_dir`, Planetiler `.pmtiles` + MapLibre Android (`11.7+` native `pmtiles://` + GPU truck restriction layers), Rust `tools/eurorig-pack/` for continental PBF/FTS5/slicing, and Ferrostar Rust core for Phase 4 navigation.
+- **Safety Invariants:** Never weaken physical restrictions (`min(existing, override)`), never silently fall back to car routing, never clamp weights >100 t.
