@@ -109,12 +109,18 @@ class TestLocators(unittest.TestCase):
         from build_europe import locate_eurorig_pack, EURIG_PACK_RELEASE_DIR
         exe_name = "eurorig-pack.exe" if os.name == "nt" else "eurorig-pack"
         release_exe = EURIG_PACK_RELEASE_DIR / exe_name
-        path = locate_eurorig_pack()
+        try:
+            path = locate_eurorig_pack()
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
         self.assertTrue(Path(path).is_file(), f"located eurorig-pack must exist: {path}")
         if release_exe.is_file():
             self.assertEqual(str(release_exe), path, "compiled Rust binary in target/release must be preferred")
 
     def test_locate_valhalla_binaries_resolves_package_bin_dir(self):
+        import importlib.util
+        if importlib.util.find_spec("valhalla") is None:
+            self.skipTest("pyvalhalla not installed")
         from build_europe import locate_valhalla_binaries
         admins, tiles = locate_valhalla_binaries()
         self.assertTrue(Path(admins).is_file())
@@ -124,6 +130,9 @@ class TestLocators(unittest.TestCase):
             self.assertTrue(admins.endswith(".exe"))
 
     def test_valhalla_env_prepends_pyvalhalla_libs(self):
+        import importlib.util
+        if importlib.util.find_spec("valhalla") is None:
+            self.skipTest("pyvalhalla not installed")
         from build_europe import valhalla_env
         import valhalla
         libs_dir = Path(valhalla.__file__).parent.parent / "pyvalhalla.libs"
@@ -229,9 +238,13 @@ class TestDryRunPlan(unittest.TestCase):
 
 class TestVerifyCrossBorderRoute(unittest.TestCase):
     def test_request_shape_and_actor_call(self):
+        import types
         from build_europe import verify_cross_border_route
         truck = {"max_weight": 40}
-        with mock.patch("valhalla.Actor") as MockActor:
+        fake_valhalla = types.ModuleType("valhalla")
+        MockActor = mock.MagicMock()
+        fake_valhalla.Actor = MockActor
+        with mock.patch.dict(sys.modules, {"valhalla": fake_valhalla}):
             instance = MockActor.return_value
             instance.route.return_value = {"status": "ok"}
             result = verify_cross_border_route("/tmp/valhalla_config.json", (44.43, 26.10), (47.50, 19.04), truck)
