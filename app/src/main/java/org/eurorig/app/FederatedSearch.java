@@ -143,9 +143,18 @@ public final class FederatedSearch implements AutoCloseable {
             }
         }
 
-        result.sort(Comparator.comparingDouble(h -> Geo.distance(h.lat, h.lon, lat, lon)));
-        if (result.size() > limit) return new ArrayList<>(result.subList(0, Math.max(0, limit)));
-        return result;
+        result.sort(Comparator.comparingInt((SearchQuery.Hit h) -> "EU".equalsIgnoreCase(h.country) ? 1 : 0)
+                .thenComparingDouble(h -> Geo.distance(h.lat, h.lon, lat, lon)));
+        List<SearchQuery.Hit> deduped = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (SearchQuery.Hit h : result) {
+            String key = h.category + "|" + (h.name == null ? "" : h.name.trim().toLowerCase(java.util.Locale.ROOT))
+                    + "|" + Math.round(h.lat * 2000.0) + "|" + Math.round(h.lon * 2000.0);
+            if (seen.add(key)) deduped.add(h);
+        }
+        deduped.sort(Comparator.comparingDouble(h -> Geo.distance(h.lat, h.lon, lat, lon)));
+        if (deduped.size() > limit) return new ArrayList<>(deduped.subList(0, Math.max(0, limit)));
+        return deduped;
     }
 
     /**

@@ -145,7 +145,7 @@ class TestLocators(unittest.TestCase):
         from build_europe import locate_java
         java = locate_java()
         self.assertTrue(Path(java).is_file(), f"JDK 21 java.exe must exist: {java}")
-        self.assertTrue(java.endswith("java.exe") or java.endswith("java"))
+        self.assertIn(Path(java).name.lower(), ("java.exe", "java"))
 
 
 class TestDryRunPlan(unittest.TestCase):
