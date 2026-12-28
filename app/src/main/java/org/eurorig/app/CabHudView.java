@@ -1,236 +1,313 @@
 package org.eurorig.app;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.eurorig.routing.CabHudState;
 import org.eurorig.routing.DrivingTimeTracker;
+import java.util.Locale;
 
 /**
- * Glanceable cab HUD strip for active guidance or anytime preview: current speed against the
- * legal HGV limit (red on overspeed), country badge plus toll-system pill, the EC 561/2006
- * continuous-driving countdown with break urgency colours, active country ban warnings, the live
- * active-truck profile chip, and one-tap controls for the 3D/2D camera and marking a local
- * restriction. Cells are weighted so the strip spans the full landscape width with no dead gap.
+ * Compact floating OLED cockpit pill matching EuroRig's night palette and Garmin dēzl / TomTom GO
+ * Expert floating-pill ergonomics: EU circular speed-limit sign + tabular current speed, calm
+ * EC 561/2006 driving-time countdown, collapsible country/toll/ban cluster, and tactile 3D/2D +
+ * Flag controls. Anchored bottom-left so the top-right Samsung S-Pen hotspot stays completely clear
+ * and the map canvas remains airy and edge-to-edge.
  */
 final class CabHudView extends LinearLayout {
-    private final TextView speedValue, limitValue, countryBadge, tollPill, breakTimer, breakDetail, banWarning, truckChip;
-    /** Collapsed together with its trailing divider when both country badges are idle. */
-    private android.view.View countryColumn,countryDivider;
+    private final boolean darkMode;
+    private final int textPrimary, textMuted, accent, dividerColor, buttonBg, buttonStroke;
+    private final int sageHealthy, amberWarn, redAlert;
+
+    private final TextView signValue, speedValue, speedUnit, breakTimer, breakDetail;
+    private final TextView countryBadge, tollPill, banWarning;
+    private final View extraColumn, extraDivider;
     private final Button cameraToggle, markButton;
+
     Runnable onToggleCamera, onMarkRestriction;
 
     CabHudView(Context context) {
         super(context);
+        darkMode = context.getSharedPreferences("settings", 0).getBoolean("dark_mode", true);
+        int surface = darkMode ? 0xEB1E1914 : 0xF2FFFCF5;
+        int stroke = darkMode ? 0xFF3A2F25 : 0xFFD9CEBD;
+        textPrimary = darkMode ? 0xFFF6EFE5 : 0xFF2C2118;
+        textMuted = darkMode ? 0xFFC0AF9B : 0xFF6B5948;
+        accent = darkMode ? 0xFFE89045 : 0xFF9C3708;
+        dividerColor = darkMode ? 0xFF3A2F25 : 0xFFE9DECE;
+        buttonBg = darkMode ? 0xFF2B231C : 0xFFEDE4D6;
+        buttonStroke = darkMode ? 0xFF4A3B2E : 0xFFD5C7B2;
+        sageHealthy = darkMode ? 0xFF94BC8E : 0xFF2E6B3E;
+        amberWarn = darkMode ? 0xFFE89045 : 0xFFB25900;
+        redAlert = 0xFFD9443A;
+
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(10), dp(8), dp(10), dp(8));
-        setBackgroundColor(0xE8101418); // translucent dark cab pill, readable over the map day and night
+        setPadding(dp(12), dp(8), dp(10), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(surface);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), stroke);
+        setBackground(bg);
+        setElevation(dp(4));
 
-        speedValue = value("", 24, 0xffffffff);
-        limitValue = pill("", 0xff37474f, 0xffffd54f, 18);
-        countryBadge = pill("[ ]", 0xff2e7d32, 0xffffffff, 14);
+        // 1. EU circular speed-limit sign (white disc, red regulatory ring, tabular numerals)
+        signValue = new TextView(context);
+        signValue.setText("—");
+        signValue.setTextSize(15);
+        signValue.setTextColor(0xFF181818);
+        signValue.setTypeface(Typeface.DEFAULT_BOLD);
+        signValue.setGravity(Gravity.CENTER);
+        signValue.setFontFeatureSettings("tnum");
+        signValue.setSingleLine(true);
+        GradientDrawable signBg = new GradientDrawable();
+        signBg.setShape(GradientDrawable.OVAL);
+        signBg.setColor(0xFFFFFDFB);
+        signBg.setStroke(dp(4), redAlert);
+        signValue.setBackground(signBg);
+        addView(signValue, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        // 2. Current speed beside sign
+        LinearLayout speedCol = new LinearLayout(context);
+        speedCol.setOrientation(VERTICAL);
+        speedCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        speedValue = label("—", 20, textPrimary, true);
+        speedValue.setFontFeatureSettings("tnum");
+        speedUnit = label("km/h", 10, textMuted, false);
+        speedCol.addView(speedValue, wrapCenter());
+        speedCol.addView(speedUnit, wrapCenter());
+        LinearLayout.LayoutParams spParams = new LinearLayout.LayoutParams(-2, -2);
+        spParams.leftMargin = dp(8);
+        spParams.rightMargin = dp(2);
+        addView(speedCol, spParams);
+
+        addDivider();
+
+        // 3. EC 561/2006 break countdown
+        LinearLayout breakCol = new LinearLayout(context);
+        breakCol.setOrientation(VERTICAL);
+        breakCol.setGravity(Gravity.START);
+        breakTimer = label("4h 30m", 15, sageHealthy, true);
+        breakTimer.setFontFeatureSettings("tnum");
+        breakDetail = label("EC 561", 10, textMuted, false);
+        breakCol.addView(breakTimer, wrapStart());
+        breakCol.addView(breakDetail, wrapStart());
+        addView(breakCol, new LinearLayout.LayoutParams(-2, -2));
+
+        // 4. Optional Country / Toll / Ban cluster (collapsed completely when idle)
+        extraDivider = addDivider();
+        LinearLayout extraCol = new LinearLayout(context);
+        extraCol.setOrientation(VERTICAL);
+        extraCol.setGravity(Gravity.START);
+        LinearLayout badgesRow = new LinearLayout(context);
+        badgesRow.setOrientation(HORIZONTAL);
+        badgesRow.setGravity(Gravity.CENTER_VERTICAL);
+        countryBadge = chip("", darkMode ? 0xFF2B3A2C : 0xFFE2EDE0, sageHealthy, 11);
         countryBadge.setVisibility(GONE);
-        tollPill = pill("", 0xff455a64, 0xffeceff1, 13);
+        tollPill = chip("", buttonBg, textPrimary, 11);
         tollPill.setVisibility(GONE);
-        tollPill.setMaxLines(1);
-        breakTimer = value("", 16, 0xff8bc34a);
-        breakDetail = value("", 12, 0xffb8c0c8);
-        banWarning = value("", 14, 0xffff5252);
+        LinearLayout.LayoutParams tollLp = new LinearLayout.LayoutParams(-2, -2);
+        tollLp.leftMargin = dp(4);
+        badgesRow.addView(countryBadge, new LinearLayout.LayoutParams(-2, -2));
+        badgesRow.addView(tollPill, tollLp);
+        banWarning = label("", 11, redAlert, true);
         banWarning.setMaxLines(1);
+        banWarning.setEllipsize(TextUtils.TruncateAt.END);
         banWarning.setVisibility(GONE);
-        truckChip = value("", 14, 0xff90a4ae);
+        extraCol.addView(badgesRow, new LinearLayout.LayoutParams(-2, -2));
+        extraCol.addView(banWarning, wrapStart());
+        extraColumn = extraCol;
+        addView(extraColumn, new LinearLayout.LayoutParams(-2, -2));
+        extraDivider.setVisibility(GONE);
+        extraColumn.setVisibility(GONE);
 
-        addWeightedCell(1.3f, speedValue, limitValue);
         addDivider();
-        countryColumn=weightedCell(0.7f,countryBadge,tollPill);
-        addView(countryColumn,countryColumn.getLayoutParams());
-        countryDivider=addDivider();
-        addWeightedCell(1.1f, breakTimer, breakDetail);
-        addDivider();
-        addWeightedCell(0.9f, truckChip);
-        LinearLayout.LayoutParams banParams = new LinearLayout.LayoutParams(0, -2, 1.2f);
-        banParams.leftMargin = dp(8);
-        banParams.rightMargin = dp(8);
-        banWarning.setGravity(Gravity.CENTER_VERTICAL);
-        addView(banWarning, banParams);
 
-        cameraToggle = actionButton("3D", () -> { if (onToggleCamera != null) onToggleCamera.run(); });
-        addView(cameraToggle, buttonParams());
-        markButton = actionButton("Mark restriction", () -> { if (onMarkRestriction != null) onMarkRestriction.run(); });
-        addView(markButton, buttonParams());
+        // 5. Tactile action buttons (3D/2D camera mode + Flag restriction)
+        cameraToggle = pillButton("3D", dp(52), "Toggle 2D or 3D camera", () -> {
+            if (onToggleCamera != null) onToggleCamera.run();
+        });
+        addView(cameraToggle, buttonParams(0));
+        markButton = pillButton("Flag", dp(60), "Mark restriction", () -> {
+            if (onMarkRestriction != null) onMarkRestriction.run();
+        });
+        addView(markButton, buttonParams(dp(6)));
     }
 
-    /** One weighted cell so every metric shares the full width evenly, content centred inside. */
-    private LinearLayout weightedCell(float weight, TextView... children) {
-        LinearLayout column = new LinearLayout(getContext());
-        column.setOrientation(VERTICAL);
-        column.setGravity(Gravity.CENTER);
-        for (TextView child : children) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-            params.gravity = Gravity.CENTER;
-            column.addView(child, params);
-        }
-        LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(0, -2, weight);
-        cellParams.leftMargin = dp(6);
-        cellParams.rightMargin = dp(6);
-        column.setLayoutParams(cellParams);
-        return column;
-    }
-
-    /** Attaches the weighted params at add time so the HUD bar spans the full landscape width. */
-    private void addWeightedCell(float weight, TextView... children) {
-        LinearLayout column = weightedCell(weight, children);
-        android.view.ViewGroup.LayoutParams params = column.getLayoutParams();
-        addView(column, params != null ? params : new LinearLayout.LayoutParams(0, -2, weight));
-    }
-
-    private TextView value(String text, float size, int color) {
+    private TextView label(String text, float sizeSp, int color, boolean bold) {
         TextView view = new TextView(getContext());
         view.setText(text);
-        view.setTextSize(size);
+        view.setTextSize(sizeSp);
         view.setTextColor(color);
-        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END); // zero clipping on narrow weighted cells
+        view.setEllipsize(TextUtils.TruncateAt.END);
         return view;
     }
 
-    private TextView pill(String text, int background, int color, float size) {
-        TextView view = value(text, size, color);
+    private TextView chip(String text, int bgColor, int fgColor, float sizeSp) {
+        TextView view = label(text, sizeSp, fgColor, true);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(background);
-        shape.setCornerRadius(dp(12));
+        shape.setColor(bgColor);
+        shape.setCornerRadius(dp(8));
         view.setBackground(shape);
-        view.setPadding(dp(8), dp(4), dp(8), dp(4));
+        view.setPadding(dp(6), dp(2), dp(6), dp(2));
         return view;
     }
 
-    private Button actionButton(String label, Runnable action) {
+    private Button pillButton(String label, int minW, String desc, Runnable action) {
         Button button = new Button(getContext());
         button.setText(label);
         button.setTextSize(13);
         button.setAllCaps(false);
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setTextColor(0xffffffff);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xff37474f);
-        shape.setCornerRadius(dp(12));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape, null));
+        button.setTextColor(textPrimary);
+        button.setContentDescription(desc);
+        button.setMinimumWidth(minW);
+        button.setMinWidth(minW);
+        button.setMinimumHeight(dp(48));
         button.setMinHeight(dp(48));
-        button.setOnClickListener(v -> action.run());
+        button.setPadding(dp(10), 0, dp(10), 0);
+        styleButton(button, false);
+        button.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            action.run();
+        });
         return button;
     }
 
-    private LinearLayout.LayoutParams buttonParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(104), dp(48));
-        params.leftMargin = dp(8);
+    private void styleButton(Button button, boolean active) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(active ? (darkMode ? 0xFF3A281A : 0xFFF3E0CE) : buttonBg);
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(1), active ? accent : buttonStroke);
+        int ripple = darkMode ? 0x33FFFFFF : 0x22000000;
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), shape, null));
+        button.setTextColor(active ? accent : textPrimary);
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int leftMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(48));
+        params.leftMargin = leftMargin;
         return params;
     }
 
-    private android.view.View addDivider() {
-        android.view.View line = new android.view.View(getContext());
-        line.setBackgroundColor(0xff37474f);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(1), dp(40));
-        params.leftMargin = dp(6);
-        params.rightMargin = dp(6);
+    private View addDivider() {
+        View line = new View(getContext());
+        line.setBackgroundColor(dividerColor);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(1), dp(34));
+        params.leftMargin = dp(10);
+        params.rightMargin = dp(10);
         addView(line, params);
         return line;
     }
 
-    /** Zero empty gap in the top HUD bar while idle: collapse the country cell and its divider together. */
-    private void updateCountrySlotVisibility() {
-        boolean idle = countryBadge.getVisibility() == GONE && tollPill.getVisibility() == GONE;
-        countryColumn.setVisibility(idle ? GONE : VISIBLE);
-        countryDivider.setVisibility(idle ? GONE : VISIBLE);
+    private static LinearLayout.LayoutParams wrapCenter() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        return lp;
     }
 
-    /** Refresh every HUD element from the latest routing snapshot and EC 561 state. */
+    private static LinearLayout.LayoutParams wrapStart() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.START;
+        return lp;
+    }
+
+    /** Refresh HUD values from the live routing snapshot and EC 561/2006 driving-time tracker. */
     void update(CabHudState.Snapshot snapshot, DrivingTimeTracker.Urgency urgency, long remainingContinuousSec, boolean is3D) {
-        truckChip.setText(CabHudState.truckSummary(Store.truck));
+        cameraToggle.setText(is3D ? "3D" : "2D");
+        styleButton(cameraToggle, is3D);
+
+        updateBreakTimer(urgency, remainingContinuousSec);
+
         if (snapshot == null) {
+            signValue.setText("—");
             speedValue.setText("—");
-            speedValue.setTextColor(0xffffffff);
-            limitValue.setText("no legal limit known");
+            speedValue.setTextColor(textPrimary);
             countryBadge.setVisibility(GONE);
             tollPill.setVisibility(GONE);
             banWarning.setVisibility(GONE);
-            updateBreakTimer(urgency, remainingContinuousSec);
-            cameraToggle.setText(is3D ? "2D" : "3D");
-            updateCountrySlotVisibility();
+            extraColumn.setVisibility(GONE);
+            extraDivider.setVisibility(GONE);
             return;
         }
-        speedValue.setText(snapshot.currentSpeedKmh + " km/h");
-        speedValue.setTextColor(snapshot.overspeedWarning ? 0xffff5252 : 0xffffffff);
-        limitValue.setText(snapshot.legalTruckSpeedKmh > 0 ? "limit " + snapshot.legalTruckSpeedKmh + " km/h" : "no legal limit known");
-        if (snapshot.countryCode == null || snapshot.countryCode.isEmpty()) countryBadge.setVisibility(GONE);
-        else {
-            countryBadge.setText("[" + snapshot.countryCode + "]");
+
+        signValue.setText(snapshot.legalTruckSpeedKmh > 0 ? String.valueOf(snapshot.legalTruckSpeedKmh) : "—");
+        speedValue.setText(snapshot.currentSpeedKmh > 0 ? String.valueOf(snapshot.currentSpeedKmh) : "—");
+        speedValue.setTextColor(snapshot.overspeedWarning ? redAlert : textPrimary);
+
+        boolean hasCountry = snapshot.countryCode != null && !snapshot.countryCode.isEmpty();
+        boolean hasToll = snapshot.tollSystem != null && !snapshot.tollSystem.isEmpty();
+        boolean hasBan = snapshot.activeBanWarning != null && !snapshot.activeBanWarning.isEmpty();
+
+        if (hasCountry) {
+            countryBadge.setText(snapshot.countryCode);
             countryBadge.setVisibility(VISIBLE);
+        } else {
+            countryBadge.setVisibility(GONE);
         }
-        if (snapshot.tollSystem == null || snapshot.tollSystem.isEmpty()) tollPill.setVisibility(GONE);
-        else {
+        if (hasToll) {
             tollPill.setText(snapshot.tollSystem);
             tollPill.setVisibility(VISIBLE);
+        } else {
+            tollPill.setVisibility(GONE);
         }
-        if (snapshot.activeBanWarning == null || snapshot.activeBanWarning.isEmpty()) banWarning.setVisibility(GONE);
-        else {
+        if (hasBan) {
             banWarning.setText(snapshot.activeBanWarning);
             banWarning.setVisibility(VISIBLE);
+        } else {
+            banWarning.setVisibility(GONE);
         }
-        updateBreakTimer(urgency, remainingContinuousSec);
-        cameraToggle.setText(is3D ? "2D" : "3D");
-        updateCountrySlotVisibility();
+
+        boolean showExtra = hasCountry || hasToll || hasBan;
+        extraColumn.setVisibility(showExtra ? VISIBLE : GONE);
+        extraDivider.setVisibility(showExtra ? VISIBLE : GONE);
     }
 
     private void updateBreakTimer(DrivingTimeTracker.Urgency urgency, long remainingContinuousSec) {
-        String countdown = formatDuration(remainingContinuousSec);
+        String countdown = formatDuration(Math.max(0L, remainingContinuousSec));
         switch (urgency) {
             case BREAK_NOW:
                 breakTimer.setText("BREAK NOW");
-                breakTimer.setTextColor(0xffff5252);
-                breakDetail.setText("EC 561 mandatory break overdue");
-                breakDetail.setTextColor(0xffff5252);
-                breakTimer.setVisibility(VISIBLE);
-                breakDetail.setVisibility(VISIBLE);
-                return;
+                breakTimer.setTextColor(redAlert);
+                breakDetail.setText("Overdue");
+                breakDetail.setTextColor(redAlert);
+                break;
             case BREAK_SOON:
-                breakTimer.setText("Break in " + countdown);
-                breakTimer.setTextColor(0xffff7043);
-                breakDetail.setText("EC 561: stop within 15 minutes");
-                breakDetail.setTextColor(0xffff7043);
-                breakTimer.setVisibility(VISIBLE);
-                breakDetail.setVisibility(VISIBLE);
-                return;
+                breakTimer.setText(countdown);
+                breakTimer.setTextColor(redAlert);
+                breakDetail.setText("Stop <15m");
+                breakDetail.setTextColor(redAlert);
+                break;
             case PLAN_BREAK:
-                breakTimer.setText("Break in " + countdown);
-                breakTimer.setTextColor(0xffffc107);
-                breakDetail.setText("EC 561: plan a 45-minute break");
-                breakDetail.setTextColor(0xffffc107);
-                breakTimer.setVisibility(VISIBLE);
-                breakDetail.setVisibility(VISIBLE);
-                return;
+                breakTimer.setText(countdown);
+                breakTimer.setTextColor(amberWarn);
+                breakDetail.setText("Plan 45m");
+                breakDetail.setTextColor(amberWarn);
+                break;
             default:
-                breakTimer.setText("Break in " + countdown);
-                breakTimer.setTextColor(0xff8bc34a);
-                breakDetail.setText("EC 561 continuous driving");
-                breakDetail.setTextColor(0xffb8c0c8);
-                breakTimer.setVisibility(VISIBLE);
-                breakDetail.setVisibility(VISIBLE);
+                breakTimer.setText(countdown);
+                breakTimer.setTextColor(sageHealthy);
+                breakDetail.setText("EC 561");
+                breakDetail.setTextColor(textMuted);
+                break;
         }
     }
 
     private static String formatDuration(long seconds) {
         long hours = seconds / 3600;
         long minutes = (seconds % 3600) / 60;
-        return hours > 0 ? hours + "h " + String.format(java.util.Locale.ROOT, "%02dm", minutes) : minutes + "m";
+        return hours > 0 ? hours + "h " + String.format(Locale.ROOT, "%02dm", minutes) : minutes + "m";
     }
 
     private int dp(int value) {

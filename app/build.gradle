@@ -15,8 +15,26 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildFeatures { buildConfig true }
     lint { disable 'MissingTranslation' }
+    // Release signing is wired from an EXTERNAL keystore.properties file (never committed).
+    // Credentials live outside the repo at C:/AI/eurorig-maps/signing/.
+    def ksPropsFile = file('C:/AI/eurorig-maps/signing/keystore.properties')
+    if (ksPropsFile.exists()) {
+        def ksProps = new Properties()
+        ksPropsFile.withInputStream { ksProps.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(ksProps.getProperty('storeFile'))
+                storePassword ksProps.getProperty('storePassword')
+                keyAlias ksProps.getProperty('keyAlias')
+                keyPassword ksProps.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            if (signingConfigs.names.contains('release')) signingConfig signingConfigs.release
+        }
         debug { applicationIdSuffix '.dev' }
     }
 }

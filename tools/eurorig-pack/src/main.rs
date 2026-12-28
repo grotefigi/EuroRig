@@ -47,6 +47,8 @@ enum Commands {
         #[arg(long)]
         base_only: bool,
         #[arg(long)]
+        no_addresses: bool,
+        #[arg(long)]
         build_id: Option<String>,
     },
     /// Query a built search.sqlite for places and truck POIs
@@ -148,7 +150,7 @@ fn main() -> Result<()> {
             println!("  Base pack ID: {}", config.base_pack_id);
             println!("  Regions count: {}", config.regions.len());
         },
-        Commands::BuildSearch { input_pbf, out, country, bbox, base_only, build_id } => {
+        Commands::BuildSearch { input_pbf, out, country, bbox, base_only, no_addresses, build_id } => {
             let build_id_str = build_id.unwrap_or_else(|| "unknown".to_string());
             let bbox_arr: Option<[f64; 4]> = match bbox {
                 Some(v) if v.len() == 4 => Some([v[0], v[1], v[2], v[3]]),
@@ -156,7 +158,7 @@ fn main() -> Result<()> {
                 None => None,
             };
 
-            let count = search::build_search(&input_pbf, &out, &country, bbox_arr, base_only, &build_id_str)?;
+            let count = search::build_search(&input_pbf, &out, &country, bbox_arr, base_only, no_addresses, &build_id_str)?;
             println!("Search DB built successfully:");
             println!("  Places inserted: {}", count);
             println!("  Output: {}", out.display());

@@ -100,7 +100,7 @@ fn compact_tags_json(tags: &HashMap<String, String>) -> String {
 // Node classification
 // ---------------------------------------------------------------------------
 
-pub fn classify_node(tags: &HashMap<String, String>) -> Option<(String, i32, String)> {
+pub fn classify_node(tags: &HashMap<String, String>, base_only: bool) -> Option<(String, i32, String)> {
     // place categories
     if tag_eq(tags, "place", "city") {
         let name = tag_str(tags, "name").unwrap_or("").to_string();
@@ -110,7 +110,7 @@ pub fn classify_node(tags: &HashMap<String, String>) -> Option<(String, i32, Str
         let name = tag_str(tags, "name").unwrap_or("").to_string();
         return Some(("town".to_string(), RANK_TOWN, name));
     }
-    if tag_in(tags, "place", &["village", "suburb", "hamlet"]) {
+    if !base_only && tag_in(tags, "place", &["village", "suburb", "hamlet"]) {
         let name = tag_str(tags, "name").unwrap_or("").to_string();
         return Some(("village".to_string(), RANK_VILLAGE, name));
     }
@@ -129,10 +129,12 @@ pub fn classify_node(tags: &HashMap<String, String>) -> Option<(String, i32, Str
         return Some(("ferry_terminal".to_string(), RANK_FERRY_TERMINAL, name));
     }
 
-    // address nodes: addr:street AND addr:housenumber
-    if let (Some(street), Some(num)) = (tag_str(tags, "addr:street"), tag_str(tags, "addr:housenumber")) {
-        let label = format!("{} {}", num.trim(), street.trim());
-        return Some(("address".to_string(), RANK_ADDRESS, label));
+    // address nodes: addr:street AND addr:housenumber (never in base_only overview pack)
+    if !base_only {
+        if let (Some(street), Some(num)) = (tag_str(tags, "addr:street"), tag_str(tags, "addr:housenumber")) {
+            let label = format!("{} {}", num.trim(), street.trim());
+            return Some(("address".to_string(), RANK_ADDRESS, label));
+        }
     }
 
     None
@@ -163,15 +165,15 @@ pub fn classify_way(tags: &HashMap<String, String>, base_only: bool) -> Option<(
 
     // logistics: named landuse=industrial OR named building=warehouse OR named industrial=*
     let has_name = tag_str(tags, "name").is_some();
-    if has_name && (tag_eq(tags, "landuse", "industrial") || tag_eq(tags, "building", "warehouse")) {
+    if !base_only && has_name && (tag_eq(tags, "landuse", "industrial") || tag_eq(tags, "building", "warehouse")) {
         return Some(("logistics".to_string(), RANK_LOGISTICS));
     }
-    if has_name && tags.keys().any(|k| k.starts_with("industrial=") || k.starts_with("industrial:")) {
+    if !base_only && has_name && tags.keys().any(|k| k.starts_with("industrial=") || k.starts_with("industrial:")) {
         return Some(("logistics".to_string(), RANK_LOGISTICS));
     }
 
-    // address: addr:street AND addr:housenumber on the way
-    if tag_str(tags, "addr:street").is_some() && tag_str(tags, "addr:housenumber").is_some() {
+    // address: addr:street AND addr:housenumber on the way (never in base_only overview pack)
+    if !base_only && tag_str(tags, "addr:street").is_some() && tag_str(tags, "addr:housenumber").is_some() {
         return Some(("address".to_string(), RANK_ADDRESS));
     }
 
@@ -187,7 +189,7 @@ pub fn classify_way(tags: &HashMap<String, String>, base_only: bool) -> Option<(
     }
 
     // poi: other named amenity=fuel or amenity=parking
-    if has_name && (tag_eq(tags, "amenity", "fuel") || tag_eq(tags, "amenity", "parking")) {
+    if !base_only && has_name && (tag_eq(tags, "amenity", "fuel") || tag_eq(tags, "amenity", "parking")) {
         return Some(("poi".to_string(), RANK_POI));
     }
 
@@ -258,6 +260,7 @@ pub fn build_search(
     country_code: &str,
     bbox: Option<[f64; 4]>,
     base_only: bool,
+    no_addresses: bool,
     build_id: &str,
 ) -> Result<usize> {
     if output_db.exists() {
@@ -275,8 +278,8 @@ pub fn build_search(
             match element {
                 Element::Node(n) => {
                     let tags: HashMap<String, String> = n.tags().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-                    if let Some((category, rank, label)) = classify_node(&tags) {
-                        if bbox.is_none() || in_bbox(n.lat(), n.lon(), &bbox.unwrap()) {
+                    if let Some((category, rank, label)) = classify_node(&tags, base_only) {
+                        if !(no_addresses && category == "address") && (bbox.is_none() || in_bbox(n.lat(), n.lon(), &bbox.unwrap())) {
                             local_nodes.push(PlaceRow {
                                 name: label.clone(),
                                 label,
@@ -291,8 +294,8 @@ pub fn build_search(
                 }
                 Element::DenseNode(dn) => {
                     let tags: HashMap<String, String> = dn.tags().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-                    if let Some((category, rank, label)) = classify_node(&tags) {
-                        if bbox.is_none() || in_bbox(dn.lat(), dn.lon(), &bbox.unwrap()) {
+                    if let Some((category, rank, label)) = classify_node(&tags, base_only) {
+                        if !(no_addresses && category == "address") && (bbox.is_none() || in_bbox(dn.lat(), dn.lon(), &bbox.unwrap())) {
                             local_nodes.push(PlaceRow {
                                 name: label.clone(),
                                 label,
@@ -308,17 +311,19 @@ pub fn build_search(
                 Element::Way(w) => {
                     let tags: HashMap<String, String> = w.tags().map(|(k, v)| (k.to_string(), v.to_string())).collect();
                     if let Some((category, rank)) = classify_way(&tags, base_only) {
-                        let refs: Vec<i64> = w.refs().collect();
-                        if !refs.is_empty() {
-                            let ref_node_id = refs[refs.len() / 2];
-                            local_ways.push(SearchableWay {
-                                name: tag_str(&tags, "name").unwrap_or("").to_string(),
-                                label: if category == "address" { address_label(&tags) } else { way_label(&tags, &category) },
-                                category,
-                                rank,
-                                tags_json: compact_tags_json(&tags),
-                                ref_node_id,
-                            });
+                        if !(no_addresses && category == "address") {
+                            let refs: Vec<i64> = w.refs().collect();
+                            if !refs.is_empty() {
+                                let ref_node_id = refs[refs.len() / 2];
+                                local_ways.push(SearchableWay {
+                                    name: tag_str(&tags, "name").unwrap_or("").to_string(),
+                                    label: if category == "address" { address_label(&tags) } else { way_label(&tags, &category) },
+                                    category,
+                                    rank,
+                                    tags_json: compact_tags_json(&tags),
+                                    ref_node_id,
+                                });
+                            }
                         }
                     }
                 }
@@ -547,7 +552,7 @@ mod tests {
 
         // border_crossing is node-based: barrier=border_control
         let n1 = make_tags(&[("barrier", "border_control")]);
-        let rn = classify_node(&n1).expect("border_crossing expected");
+        let rn = classify_node(&n1, false).expect("border_crossing expected");
         assert_eq!(rn.0, "border_crossing");
 
         // logistics: named building=warehouse
@@ -653,7 +658,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let output_path = temp_dir.path().join("test_search.sqlite");
 
-        let count = build_search(input, &output_path, "RO", None, false, "test-search-001").expect("build_search failed");
+        let count = build_search(input, &output_path, "RO", None, false, false, "test-search-001").expect("build_search failed");
 
         // The warehouse fixture has named highway ways -> street rows should exist.
         assert!(count > 0, "warehouse PBF should produce at least one searchable row");

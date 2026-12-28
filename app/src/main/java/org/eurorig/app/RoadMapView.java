@@ -106,7 +106,7 @@ final class RoadMapView extends FrameLayout {
     private double searchLat,searchLon;
     RoadMapView(Context context) {
         super(context);
-        night=context.getSharedPreferences("settings",0).getBoolean("dark_mode",false);
+        night=context.getSharedPreferences("settings",0).getBoolean("dark_mode",true);
         setContentDescription("Offline road map. Tap a road to choose a route endpoint. Pinch to zoom, drag to pan.");
         MapLibre.getInstance(context);
         ensureTiles(context);

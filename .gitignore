@@ -23,3 +23,7 @@ graphify-out/
 tools/eurorig-pack/target/
 
 data/
+
+*.jks
+keystore.properties
+signing/
