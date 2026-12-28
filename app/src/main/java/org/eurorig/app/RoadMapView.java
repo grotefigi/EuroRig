@@ -88,8 +88,8 @@ final class RoadMapView extends FrameLayout {
     private Graph graph;
     private Router.Route route;
     private boolean following;
-    /** 3D heading-up cab camera toggle; north-up flat when false or when browsing. */
-    private boolean headingUp3D=true;
+    /** 3D heading-up cab camera toggle; north-up flat top-down by default. */
+    private boolean headingUp3D=false;
     /** Last smoothed compass bearing, so each frame interpolates from the previous one. */
     private double smoothedBearing=Double.NaN;
     private long manualZoomUntil;
@@ -107,6 +107,7 @@ final class RoadMapView extends FrameLayout {
     RoadMapView(Context context) {
         super(context);
         night=context.getSharedPreferences("settings",0).getBoolean("dark_mode",true);
+        headingUp3D=context.getSharedPreferences("settings",0).getBoolean("map_3d",false);
         setContentDescription("Offline road map. Tap a road to choose a route endpoint. Pinch to zoom, drag to pan.");
         MapLibre.getInstance(context);
         ensureTiles(context);
@@ -263,7 +264,11 @@ final class RoadMapView extends FrameLayout {
         if (added<2||map==null) return;
         following=false;
         try {
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(),90),900);
+            applyViewport();
+            boolean wide=getWidth()>getHeight();
+            int padLeft=wide?Math.max(padding[0],dp(Math.min(500,(int)(getWidth()/getResources().getDisplayMetrics().density*0.46f))+16)):dp(48);
+            int padTop=dp(96),padRight=dp(wide?110:48),padBottom=dp(96);
+            map.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(),padLeft,padTop,padRight,padBottom),900);
         } catch (Exception ignored) {
             // same degenerate-bounds guard as fit()
         }
@@ -311,6 +316,7 @@ final class RoadMapView extends FrameLayout {
         applyRouteLayer("route-casing",casing,"#172536",11f,null);
         for (int cls=0;cls<features.length;cls++)
             applyRouteLayer(ROUTE_SOURCES[cls],features[cls],ROUTE_COLOURS[cls],7f,"route-casing-line");
+        if(labels!=null)labels.bringToFront();
         int[] counts=new int[4];double[] metres=new double[4];
         for (RouteSection section:sections){counts[section.cls]++;metres[section.cls]+=section.metres;}
         android.util.Log.i("Route",String.format(java.util.Locale.ROOT,
@@ -483,7 +489,7 @@ final class RoadMapView extends FrameLayout {
     void locate(double lat,double lon) {
         following=true;manualZoomUntil=0;
         applyViewport();
-        if(map!=null)map.animateCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(map.getCameraPosition()).target(new LatLng(lat,lon)).zoom(15.5).padding(padding[0],padding[1],padding[2],padding[3]).tilt(perspective()?50:0).build()),700);
+        if(map!=null)map.animateCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(map.getCameraPosition()).target(new LatLng(lat,lon)).zoom(15.5).padding(padding[0],padding[1],padding[2],padding[3]).tilt(perspective()?50:0).bearing(perspective()&&Double.isFinite(Store.bearing)?Store.bearing:0).build()),700);
     }
     void searchPoint(double lat,double lon){
         clearSearchPoint();searchLat=lat;searchLon=lon;
@@ -511,7 +517,8 @@ final class RoadMapView extends FrameLayout {
             return;
         }
         boolean activeGuidance=(Store.navigating||Store.simulating)&&Store.progressRoute==route;
-        NavigationCamera3D.Mode mode=headingUp3D?NavigationCamera3D.Mode.HEADING_UP_3D:NavigationCamera3D.Mode.NORTH_UP_2D;
+        boolean use3D=perspective()&&headingUp3D;
+        NavigationCamera3D.Mode mode=use3D?NavigationCamera3D.Mode.HEADING_UP_3D:NavigationCamera3D.Mode.NORTH_UP_2D;
         double metresToNextManeuver=-1;
         if(activeGuidance&&route!=null)for(NavigationData.Event event:route.navigation.events){if(event.metres>=Store.travelled){metresToNextManeuver=event.metres-Store.travelled;break;}}
         NavigationCamera3D.Pose pose=NavigationCamera3D.compute(mode,Store.lat,Store.lon,smoothedBearing,Double.isFinite(Store.bearing)?Store.bearing:0,Double.isFinite(Store.speed)?Store.speed:0,metresToNextManeuver);
@@ -527,11 +534,11 @@ final class RoadMapView extends FrameLayout {
         if(old.map!=null){org.maplibre.android.camera.CameraPosition p=old.map.getCameraPosition();latitude=p.target.getLatitude();longitude=p.target.getLongitude();zoomLevel=p.zoom;savedBearing=p.bearing;}
         if(map!=null)applySavedCamera();
     }
-    private boolean perspective(){return getContext().getSharedPreferences("settings",0).getBoolean("map_3d",true);}
+    private boolean perspective(){return getContext().getSharedPreferences("settings",0).getBoolean("map_3d",false);}
     void startMap(){if(disposed||started)return;view.onStart();view.onResume();started=true;}
     void pauseMap(){if(!started)return;view.onPause();view.onStop();started=false;}
     void dispose(){if(disposed)return;disposed=true;overlayGeneration++;baseGeneration++;overlayWorker.shutdownNow();baseWorker.shutdownNow();pauseMap();view.onDestroy();}
-    void preferencesChanged(){if(map==null)return;try{if(style!=null)MultiRegionMapSources.updateTruckFilter(style,Store.truck);}catch(RuntimeException ignored){}org.maplibre.android.camera.CameraPosition current=map.getCameraPosition();double bearing=NavigationSettings.get(getContext()).northUp?0:(following&&Double.isFinite(Store.bearing)?Store.bearing:current.bearing);map.moveCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(current).padding(padding[0],padding[1],padding[2],padding[3]).tilt(perspective()?50:0).bearing(bearing).build()));positionVehicle();buildingMode();}
+    void preferencesChanged(){if(map==null)return;headingUp3D=perspective();try{if(style!=null)MultiRegionMapSources.updateTruckFilter(style,Store.truck);}catch(RuntimeException ignored){}org.maplibre.android.camera.CameraPosition current=map.getCameraPosition();boolean northUp=!perspective()||NavigationSettings.get(getContext()).northUp;double bearing=northUp?0:(following&&Double.isFinite(Store.bearing)?Store.bearing:current.bearing);map.moveCamera(CameraUpdateFactory.newCameraPosition(new org.maplibre.android.camera.CameraPosition.Builder(current).padding(padding[0],padding[1],padding[2],padding[3]).tilt(perspective()?50:0).bearing(bearing).build()));positionVehicle();buildingMode();}
     private void buildingMode(){if(style==null)return;boolean three=NavigationSettings.get(getContext()).buildings;for(String id:new String[]{"buildings-flat","buildings-3d"}){org.maplibre.android.style.layers.Layer layer=style.getLayer(id);if(layer!=null)layer.setProperties(PropertyFactory.visibility(three==id.equals("buildings-3d")?org.maplibre.android.style.layers.Property.VISIBLE:org.maplibre.android.style.layers.Property.NONE));}}
     private boolean freshPosition(){long age=android.os.SystemClock.elapsedRealtime()-Store.fixTime;return Store.simulating||Store.fixTime>0&&age>=0&&age<15000;}
     private void positionVehicle(){if(disposed||map==null)return;boolean fresh=freshPosition();positionAccuracy(fresh);if(!fresh||!Double.isFinite(Store.lat)||!Double.isFinite(Store.lon)){vehicle.setVisibility(GONE);return;}PointF p=map.getProjection().toScreenLocation(new LatLng(Store.lat,Store.lon));float half=dp(44);vehicle.setX(p.x-half);vehicle.setY(p.y-half);vehicle.setVisibility(VISIBLE);vehicle.setContentDescription(Store.simulating?"Simulated truck position":String.format(java.util.Locale.getDefault(),"Current location, accuracy plus or minus %.0f metres",Store.fixAccuracy));double direction=Double.isFinite(Store.bearing)?Store.bearing:map.getCameraPosition().bearing;vehicle.style(getContext().getSharedPreferences("settings",0).getBoolean("marker_3d",false),(float)(direction-map.getCameraPosition().bearing));}

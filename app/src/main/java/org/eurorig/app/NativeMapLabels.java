@@ -21,7 +21,7 @@ final class NativeMapLabels {
         style.addSource(new GeoJsonSource(SOURCE,FeatureCollection.fromFeatures(new Feature[0])));
         // Native placement and camera transforms avoid a separately composited Canvas overlay.
         SymbolLayer layer=new SymbolLayer(LAYER,SOURCE).withProperties(
-            PropertyFactory.iconImage(Expression.get("label_image")),PropertyFactory.iconSize(.75f),
+            PropertyFactory.iconImage(Expression.get("label_image")),PropertyFactory.iconSize(1.0f),
             PropertyFactory.iconAllowOverlap(false),PropertyFactory.iconIgnorePlacement(false),
             PropertyFactory.iconPadding(4f),PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
             PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
@@ -36,8 +36,8 @@ final class NativeMapLabels {
             if(id==null){id="map-label-"+(nextImage++);Bitmap image=label(title);style.addImage(id,image);image.recycle();images.put(title,id);}
             used.add(title);Feature f=Feature.fromGeometry(org.maplibre.geojson.Point.fromLngLat(node.lon,node.lat));f.addStringProperty("label_image",id);f.addStringProperty("label",title);features.add(f);
         }
-        bringToFront();
         ((GeoJsonSource)style.getSource(SOURCE)).setGeoJson(FeatureCollection.fromFeatures(features));
+        bringToFront();
         // Keep a bounded atlas while retaining images still referenced by the new source.
         Iterator<Map.Entry<String,String>> i=images.entrySet().iterator();
         while(images.size()>256&&i.hasNext()){Map.Entry<String,String> entry=i.next();if(!used.contains(entry.getKey())){style.removeImage(entry.getValue());i.remove();}}
@@ -47,16 +47,14 @@ final class NativeMapLabels {
         boolean topLast=!layers.isEmpty()&&LAYER.equals(layers.get(layers.size()-1).getId());
         if(topLast)return;
         style.removeLayer(symbols);
-        // City labels must render cleanly on top of roads and live truck POIs.
-        String pois="eurorig-live-truck-pois-layer";
-        if(style.getLayer(pois)!=null)style.addLayerAbove(symbols,pois);
-        else style.addLayer(symbols);
+        // Always append at the very top of the style stack so labels sit above route lines and POIs.
+        style.addLayer(symbols);
     }
     private Bitmap label(String text){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);p.setTextSize(28);p.setTypeface(Typeface.DEFAULT_BOLD);
         Paint.FontMetrics metrics=p.getFontMetrics();int border=6,width=(int)Math.ceil(p.measureText(text))+2*border,height=(int)Math.ceil(metrics.descent-metrics.ascent)+2*border;
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);image.setDensity(android.util.DisplayMetrics.DENSITY_DEFAULT);Canvas c=new Canvas(image);float y=border-metrics.ascent;
         p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(6);p.setColor(night?0xff000000:0xfff3f0e6);c.drawText(text,border,y,p);
-        p.setStyle(Paint.Style.FILL);p.setColor(night?0xffe5d8c2:0xff433e2e);c.drawText(text,border,y,p);return image;
+        p.setStyle(Paint.Style.FILL);p.setColor(night?0xfff6efe5:0xff433e2e);c.drawText(text,border,y,p);return image;
     }
 }

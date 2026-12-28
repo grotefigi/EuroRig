@@ -22,7 +22,7 @@ final class JourneyUi {
     private int bg,panel,text,muted,accent;
     JourneyUi(MainActivity host){this.host=host;}
     private int dp(float v){return Math.round(v*host.getResources().getDisplayMetrics().density);}
-    private void colors(){boolean dark=host.getSharedPreferences("settings",0).getBoolean("dark_mode",false);bg=dark?0xff000000:0xfffff9f0;panel=dark?0xff211c17:0xffeee4d7;text=dark?0xfff6efe5:0xff2c2118;muted=dark?0xffc0af9b:0xff6b5948;accent=dark?0xffe89045:0xff9c3708;}
+    private void colors(){boolean dark=host.getSharedPreferences("settings",0).getBoolean("dark_mode",true);bg=dark?0xff000000:0xfffff9f0;panel=dark?0xff211c17:0xffeee4d7;text=dark?0xfff6efe5:0xff2c2118;muted=dark?0xffc0af9b:0xff6b5948;accent=dark?0xffe89045:0xff9c3708;}
     private GradientDrawable surface(){GradientDrawable d=new GradientDrawable();d.setColor(panel);d.setCornerRadius(dp(18));return d;}
     private TextView label(String s,int size,int color){TextView t=new TextView(host);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     private Button button(String s,Runnable click){Button v=new Button(host);v.setText(s);v.setAllCaps(false);v.setTextSize(16);v.setTextColor(accent);v.setBackground(surface());v.setMinHeight(dp(52));v.setOnClickListener(x->click.run());return v;}
@@ -37,7 +37,7 @@ final class JourneyUi {
     boolean showing(){return dialog!=null&&dialog.isShowing();}
     private void row(LinearLayout parent,String title,String detail,Runnable action){LinearLayout box=column();box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setBackground(surface());TextView name=label(title,18,text);name.setTypeface(null,Typeface.BOLD);box.addView(name);if(!detail.isEmpty()){TextView sub=label(detail,14,muted);sub.setPadding(0,dp(5),0,0);box.addView(sub);}box.setMinimumHeight(dp(72));box.setFocusable(true);box.setOnClickListener(v->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);parent.addView(box,p);}
     private void routeColors(){
-        boolean dark=host.getSharedPreferences("settings",0).getBoolean("dark_mode",false);
+        boolean dark=host.getSharedPreferences("settings",0).getBoolean("dark_mode",true);
         bg=dark?0xff101010:0xfffff9f0;panel=dark?0xff242424:0xffeee9e1;
         text=dark?0xfff5f5f5:0xff222222;muted=dark?0xffaaaaaa:0xff666666;accent=0xff61a7f4;
     }

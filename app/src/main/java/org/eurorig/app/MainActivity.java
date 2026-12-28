@@ -92,7 +92,10 @@ public final class MainActivity extends Activity {
         super.attachBaseContext(base.createConfigurationContext(configuration));
     }
     public void onCreate(Bundle state){
-        simulationSpeed=Math.max(0,Math.min(200,getSharedPreferences("settings",0).getInt("simulation_speed",50)));applyAppearance();super.onCreate(state);buildUi();
+        simulationSpeed=Math.max(0,Math.min(200,getSharedPreferences("settings",0).getInt("simulation_speed",50)));
+        android.content.SharedPreferences camPrefs=getSharedPreferences("settings",0);
+        if(!camPrefs.getBoolean("camera_default_2d_v1",false)){camPrefs.edit().putBoolean("map_3d",false).putBoolean("north_up",true).putBoolean("camera_default_2d_v1",true).apply();}
+        applyAppearance();super.onCreate(state);buildUi();
         busy=true;refresh();
         // Parking locations and their last reported counts, cached for offline use.
         Store.parking=ParkingRepository.get(this);
@@ -193,7 +196,7 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.Drawable glass=getDrawable(R.drawable.ic_search_glass);glass.setTint(LIME);glass.setBounds(0,0,dp(24),dp(24));search.setCompoundDrawablesRelative(glass,null,null,null);search.setCompoundDrawablePadding(dp(12));search.setBackgroundColor(Color.TRANSPARENT);searchBar.addView(search,new LinearLayout.LayoutParams(0,dp(48),1));
          menuButton=button("☰",this::navigationMenu);menuButton.setTextSize(25);menuButton.setContentDescription(getString(R.string.navigation_menu_accessibility));menuButton.setBackground(background(darkMode?0xff3b2b1f:0xffe7d5be,22));searchBar.addView(menuButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
         FrameLayout.LayoutParams searchPos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,width-136)):-1,dp(56),Gravity.TOP|Gravity.START);searchPos.setMargins(dp(12),dp(12),dp(12),0);root.addView(searchBar,searchPos);
-        cabHud=new CabHudView(this);cabHud.onToggleCamera=()->{if(map!=null)map.setHeadingUp3D(!map.isHeadingUp3D());};cabHud.onMarkRestriction=this::markRestrictionDialog;
+        cabHud=new CabHudView(this);cabHud.onToggleCamera=()->{boolean next3D=!getSharedPreferences("settings",0).getBoolean("map_3d",false);getSharedPreferences("settings",0).edit().putBoolean("map_3d",next3D).putBoolean("north_up",!next3D).apply();mapPreferencesChanged();};cabHud.onMarkRestriction=this::markRestrictionDialog;
         FrameLayout.LayoutParams hudPos=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START);hudPos.setMargins(dp(12),0,dp(12),dp(14));root.addView(cabHud,hudPos);
 
         idlePanel=vertical();routeCard=vertical();idlePanel.addView(routeCard);
@@ -215,7 +218,7 @@ public final class MainActivity extends Activity {
         journeyTime=text(getString(R.string.route_ready_for_road),26,LIME);journeyTime.setGravity(Gravity.CENTER);journeyTime.setTypeface(Typeface.DEFAULT,Typeface.BOLD);journeyPanel.addView(journeyTime);journeyDistance=text(getString(R.string.route_download_map_to_begin),15,TEXT);journeyDistance.setGravity(Gravity.CENTER);journeyPanel.addView(journeyDistance);
         stats=text("",12,MUTED);stats.setPadding(0,dp(6),0,dp(6));journeyPanel.addView(stats);
         parkingNext=text("",12,MUTED);parkingNext.setPadding(dp(4),0,dp(4),dp(6));parkingNext.setVisibility(View.GONE);parkingNext.setOnClickListener(v->parkingDetails());journeyPanel.addView(parkingNext);
-        LinearLayout actions=new LinearLayout(this);plan=button(getString(R.string.route_edit_route),()->{if(Store.route!=null)planner();else calculate();});drive=button(getString(R.string.action_start_guidance),this::startGuidance);drive.setBackground(background(0xff61a7f4,12));drive.setTextColor(0xfffff6eb);LinearLayout.LayoutParams actionSize=new LinearLayout.LayoutParams(0,dp(48),1);actionSize.rightMargin=dp(6);actions.addView(plan,actionSize);actions.addView(drive,new LinearLayout.LayoutParams(0,dp(48),1));journeyPanel.removeView(journeyTime);journeyPanel.removeView(journeyDistance);LinearLayout routeSummary=new LinearLayout(this);routeSummary.setGravity(Gravity.CENTER_VERTICAL);LinearLayout totals=vertical();journeyTime.setGravity(Gravity.START);journeyDistance.setGravity(Gravity.START);totals.addView(journeyTime);totals.addView(journeyDistance);routeSummary.addView(totals,new LinearLayout.LayoutParams(0,-2,1));routeSummary.addView(actions,new LinearLayout.LayoutParams(dp(68),dp(60)));journeyPanel.addView(routeSummary,1);
+        LinearLayout actions=new LinearLayout(this);plan=button(getString(R.string.route_edit_route),()->{if(Store.route!=null)planner();else calculate();});drive=button(getString(R.string.action_start_guidance),this::startGuidance);drive.setBackground(background(0xff61a7f4,14));drive.setTextColor(0xfffff6eb);drive.setPadding(0,0,0,0);LinearLayout.LayoutParams actionSize=new LinearLayout.LayoutParams(0,dp(48),1);actionSize.rightMargin=dp(6);actions.addView(plan,actionSize);actions.addView(drive,new LinearLayout.LayoutParams(0,dp(56),1));journeyPanel.removeView(journeyTime);journeyPanel.removeView(journeyDistance);LinearLayout routeSummary=new LinearLayout(this);routeSummary.setGravity(Gravity.CENTER_VERTICAL);LinearLayout totals=vertical();journeyTime.setGravity(Gravity.START);journeyDistance.setGravity(Gravity.START);totals.addView(journeyTime);totals.addView(journeyDistance);routeSummary.addView(totals,new LinearLayout.LayoutParams(0,-2,1));routeSummary.addView(actions,new LinearLayout.LayoutParams(dp(76),dp(56)));journeyPanel.addView(routeSummary,1);
         simulationPanel=vertical();
         simulate=button(getString(R.string.route_simulate_selected),()->{
             if(simulating&&Store.arrived){stopGuidance();startSimulation();return;}
@@ -232,11 +235,30 @@ public final class MainActivity extends Activity {
          TextView attribution=text(new File(getFilesDir(),"romania.mbtiles").isFile()?"© OpenStreetMap · © OpenMapTiles":"© OpenStreetMap contributors",12,MUTED);attribution.setGravity(Gravity.CENTER);attribution.setPadding(0,dp(4),0,0);attribution.setOnClickListener(v->about());attribution.setContentDescription(getString(R.string.map_attribution_accessibility));journeyPanel.addView(attribution);
         routeNotice=text("",13,darkMode?0xffe58c76:0xffb94935);routeNotice.setPadding(dp(4),dp(4),dp(4),0);routeNotice.setMaxLines(2);routeNotice.setOnClickListener(v->routeDialog());routeNotice.setBackground(background(0xffff941a,12));routeNotice.setTextColor(0xff141414);routeNotice.setPadding(dp(12),dp(10),dp(12),dp(10));if(wide){FrameLayout.LayoutParams noticePos=new FrameLayout.LayoutParams(dp(Math.max(200,width-Math.min(480,width-200)-96)),-2,Gravity.TOP|Gravity.END);noticePos.setMargins(dp(12),dp(12),dp(76),0);root.addView(routeNotice,noticePos);}else planningHeader.addView(routeNotice);
         FrameLayout.LayoutParams bottomPos=new FrameLayout.LayoutParams(wide?dp(Math.min(480,(width-24)*.46f)):-1,-2,Gravity.BOTTOM|Gravity.START);bottomPos.setMargins(dp(12),0,dp(12),dp(12));root.addView(journeyPanel,bottomPos);
-        placePanel=vertical();placePanel.setPadding(dp(18),dp(14),dp(18),dp(14));placePanel.setBackground(background(PANEL,22));placeTitle=text(getString(R.string.place_selected),22,TEXT);placeTitle.setTypeface(null,Typeface.BOLD);placePanel.addView(placeTitle);placeCoordinates=text("",14,MUTED);placeCoordinates.setPadding(0,dp(8),0,dp(12));placePanel.addView(placeCoordinates);placePanel.addView(button(getString(R.string.action_get_directions),()->{Graph.Node point=previewPoint;if(point==null)return;chooseJourneyPoint(point,0);previewPoint=null;map.clearSearchPoint();refresh();if(Store.originChosen)calculate();else planner();}),new LinearLayout.LayoutParams(-1,dp(54)));placePanel.addView(button(getString(R.string.action_close_dialog),()->{previewPoint=null;map.clearSearchPoint();refresh();}),new LinearLayout.LayoutParams(-1,dp(48)));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(wide?dp(480):-1,-2,Gravity.BOTTOM|Gravity.START);pp.setMargins(dp(12),0,dp(12),dp(12));root.addView(placePanel,pp);
+        placePanel=vertical();placePanel.setPadding(dp(18),dp(14),dp(18),dp(14));placePanel.setBackground(pillSurface(PANEL,22));placePanel.setElevation(dp(5));placeTitle=text(getString(R.string.place_selected),22,TEXT);placeTitle.setTypeface(null,Typeface.BOLD);placePanel.addView(placeTitle);placeCoordinates=text("",14,MUTED);placeCoordinates.setPadding(0,dp(6),0,dp(12));placePanel.addView(placeCoordinates);
+        Button goBtn=button(getString(R.string.action_get_directions),()->{
+            Graph.Node point=previewPoint;if(point==null)return;
+            if(!Store.originChosen&&freshPosition()){int gpsNode=Store.coordinate(Store.lat,Store.lon);if(gpsNode>=0){Store.start=gpsNode;Store.originChosen=true;Store.originFromGps=true;saveEndpoints();}}
+            chooseJourneyPoint(point,0);previewPoint=null;map.clearSearchPoint();refresh();
+            if(Store.originChosen)calculate();else planner();
+        });
+        goBtn.setBackground(background(0xff61a7f4,14));goBtn.setTextColor(0xfffff6eb);goBtn.setTypeface(null,Typeface.BOLD);goBtn.setTextSize(15);
+        placePanel.addView(goBtn,new LinearLayout.LayoutParams(-1,dp(52)));
+        LinearLayout placeActions=new LinearLayout(this);placeActions.setPadding(0,dp(8),0,0);
+        Button setStartBtn=button(getString(R.string.route_set_start),()->{Graph.Node point=previewPoint;if(point==null)return;chooseJourneyPoint(point,1);previewPoint=null;map.clearSearchPoint();refresh();if(Store.destinationChosen)calculate();else planner();});
+        Button favBtn=button(getString(R.string.route_save_favourite),()->{Graph.Node point=previewPoint;if(point==null)return;int n=Store.coordinate(point.lat,point.lon,point.label);if(n>=0)saveFavourite(n);});
+        Button closePlaceBtn=button(getString(R.string.action_close_dialog),()->{previewPoint=null;map.clearSearchPoint();refresh();});
+        LinearLayout.LayoutParams paLp=new LinearLayout.LayoutParams(0,dp(46),1);paLp.rightMargin=dp(6);
+        placeActions.addView(setStartBtn,paLp);
+        LinearLayout.LayoutParams paLp2=new LinearLayout.LayoutParams(0,dp(46),1);paLp2.rightMargin=dp(6);
+        placeActions.addView(favBtn,paLp2);
+        placeActions.addView(closePlaceBtn,new LinearLayout.LayoutParams(0,dp(46),1));
+        placePanel.addView(placeActions);
+        FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(wide?dp(480):-1,-2,Gravity.BOTTOM|Gravity.START);pp.setMargins(dp(12),0,dp(12),dp(12));root.addView(placePanel,pp);
         recenter=new RecenterControl(this,()->tryRecenter(false));recenter.setOnClickListener(v->tryRecenter(true));FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(220),dp(56),Gravity.BOTTOM|Gravity.START);rp.setMargins(dp(12),0,dp(12),dp(12));root.addView(recenter,rp);recenter.setVisibility(browseAway?View.VISIBLE:View.GONE);if(browseAway&&browseDeadline>0)recenter.start(browseDeadline);
         speedDisplay=text("—\nkm/h",25,TEXT);speedDisplay.setGravity(Gravity.CENTER);speedDisplay.setTypeface(Typeface.DEFAULT,Typeface.BOLD);speedDisplay.setPadding(dp(8),dp(10),dp(8),dp(10));speedDisplay.setBackground(background(PANEL,18));FrameLayout.LayoutParams speedPos=new FrameLayout.LayoutParams(dp(86),dp(96),Gravity.BOTTOM|Gravity.END);speedPos.setMargins(0,0,dp(12),dp(wide?12:250));root.addView(speedDisplay,speedPos);
-        mapControlMenu=new MapControlMenu(this,PANEL,LIME,()->map.zoom(1),()->{getSharedPreferences("settings",0).edit().putBoolean("map_3d",!getSharedPreferences("settings",0).getBoolean("map_3d",true)).putBoolean("north_up",false).apply();mapPreferencesChanged();},()->map.zoom(-1));
-        mapControlMenu.cameraChanged(getSharedPreferences("settings",0).getBoolean("map_3d",true));zoomInButton=mapControlMenu.zoomIn;zoomOutButton=mapControlMenu.zoomOut;
+        mapControlMenu=new MapControlMenu(this,PANEL,LIME,()->map.zoom(1),()->{boolean next3D=!getSharedPreferences("settings",0).getBoolean("map_3d",false);getSharedPreferences("settings",0).edit().putBoolean("map_3d",next3D).putBoolean("north_up",!next3D).apply();mapPreferencesChanged();},()->map.zoom(-1));
+        mapControlMenu.cameraChanged(getSharedPreferences("settings",0).getBoolean("map_3d",false));zoomInButton=mapControlMenu.zoomIn;zoomOutButton=mapControlMenu.zoomOut;
         FrameLayout.LayoutParams miniPos=new FrameLayout.LayoutParams(dp(56),-2,Gravity.TOP|Gravity.END);miniPos.setMargins(dp(12),dp(260),dp(12),0);root.addView(mapControlMenu,miniPos);
         RoadMapView currentMap=map;
         root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
@@ -252,13 +274,13 @@ public final class MainActivity extends Activity {
             FrameLayout.LayoutParams mp=(FrameLayout.LayoutParams)mapControlMenu.getLayoutParams();int mg=Gravity.TOP|(narrowMap?Gravity.START:Gravity.END);
             int menuRight=wide&&(Store.navigating||simulating)&&menuY+menuHeight>h-bottom-dp(96)&&menuY<h-bottom?dp(110):dp(12);
             if(mp.topMargin!=menuY||mp.gravity!=mg||mp.rightMargin!=menuRight){mp.topMargin=menuY;mp.gravity=mg;mp.rightMargin=menuRight;mapControlMenu.setLayoutParams(mp);}
-            FrameLayout.LayoutParams rc=(FrameLayout.LayoutParams)recenter.getLayoutParams();int rb=hasJourney&&!wide?h-journeyTop+dp(8):dp(12);int rl=hasJourney&&wide?Math.min(w-dp(232),journeyPanel.getRight()+dp(12)):dp(12);if(rc.bottomMargin!=rb||rc.leftMargin!=rl){rc.bottomMargin=rb;rc.leftMargin=rl;recenter.setLayoutParams(rc);}
+            FrameLayout.LayoutParams rc=(FrameLayout.LayoutParams)recenter.getLayoutParams();int rb=hasJourney&&!wide?h-journeyTop+dp(8):dp(14);int rl=hasJourney&&wide?Math.min(w-dp(232),journeyPanel.getRight()+dp(12)):wide&&cabHud!=null&&cabHud.getVisibility()==View.VISIBLE?Math.min(w-dp(232),cabHud.getRight()+dp(12)):dp(12);if(rc.bottomMargin!=rb||rc.leftMargin!=rl){rc.bottomMargin=rb;rc.leftMargin=rl;recenter.setLayoutParams(rc);}
             currentMap.setViewport(wide&&hasJourney?journeyPanel.getRight()-currentMap.getLeft()+dp(12):dp(6),wide?dp(76):upper+dp(64),w-dp(wide?110:6),wide?h-dp(12):journeyTop-dp(68));
         });
     }
     private void navigationMenu(){overlayOpened();PopupMenu menu=new PopupMenu(this,menuButton);String[] names={getString(R.string.navigation_menu_main),getString(R.string.navigation_menu_edit_route),getString(R.string.navigation_menu_vehicle_profiles),getString(R.string.navigation_menu_offline_maps),getString(R.string.navigation_menu_favourites),getString(R.string.navigation_menu_settings),getString(R.string.navigation_menu_route_instructions),getString(R.string.navigation_menu_current_location),getString(R.string.navigation_menu_route_overview),getString(R.string.navigation_menu_simulate)};for(int i=0;i<names.length;i++)menu.getMenu().add(0,i,i,names[i]);menu.setOnMenuItemClickListener(item->{switch(item.getItemId()){case 0:pages.menu();break;case 1:planner();break;case 2:truckDialog();break;case 3:mapsDialog();break;case 4:favourites();break;case 5:pages.settings();break;case 6:routeDialog();break;case 7:mapGps();break;case 8:if(Store.route!=null)map.fitRoute(Store.route);else map.fit();break;default:startSimulation();}return true;});menu.show();}
     void overlayOpened(){if(mapControlMenu!=null)mapControlMenu.setExpanded(false);if(recenter!=null)recenter.stop();browseDeadline=0;if(simulating&&!simulationPaused){simulationPaused=true;Store.speed=0;simulationClock=SystemClock.elapsedRealtime();refresh();}}
-    void mapPreferencesChanged(){NavigationSettings.reload(this);if(map!=null)map.preferencesChanged();if(mapControlMenu!=null)mapControlMenu.cameraChanged(getSharedPreferences("settings",0).getBoolean("map_3d",true));refreshInterface();}
+    void mapPreferencesChanged(){NavigationSettings.reload(this);if(map!=null)map.preferencesChanged();boolean is3D=getSharedPreferences("settings",0).getBoolean("map_3d",false);if(mapControlMenu!=null)mapControlMenu.cameraChanged(is3D);updateCabHud();refreshInterface();}
     void profileChanged(Truck truck){Store.saveTruck(this,truck);if(map!=null)map.invalidateRestrictions();refresh();if(Store.interruptedTripPending(this))main.postDelayed(this::offerInterruptedTrip,350);}
     private void refreshInterface(){
         if(journeyTime==null)return;
@@ -281,8 +303,9 @@ public final class MainActivity extends Activity {
         planningHeader.setVisibility(!active&&Store.route!=null?View.VISIBLE:View.GONE);journeyPanel.setVisibility(Store.route!=null?View.VISIBLE:View.GONE);
         placePanel.setVisibility(previewPoint!=null&&!active?View.VISIBLE:View.GONE);
         if(previewPoint!=null){placeTitle.setText(previewPoint.label.isEmpty()?getString(R.string.route_selected_coordinates):previewPoint.label);placeCoordinates.setText(preferences.point(previewPoint.lat,previewPoint.lon));}
-        idlePanel.setVisibility(!active&&Store.route==null&&previewPoint==null?View.GONE:View.VISIBLE);
-        if(cabHud!=null){boolean bottomBusy=journeyPanel.getVisibility()==View.VISIBLE||placePanel.getVisibility()==View.VISIBLE||(recenter!=null&&recenter.getVisibility()==View.VISIBLE);cabHud.setVisibility(bottomBusy?View.GONE:View.VISIBLE);}
+        idlePanel.setVisibility(!active&&Store.route==null&&previewPoint==null?View.VISIBLE:View.GONE);
+        if(recenter!=null){boolean canRecenter=browseAway&&previewPoint==null&&(active||Store.route!=null||freshPosition());recenter.setVisibility(canRecenter?View.VISIBLE:View.GONE);}
+        if(cabHud!=null){boolean bottomBusy=journeyPanel.getVisibility()==View.VISIBLE||placePanel.getVisibility()==View.VISIBLE;cabHud.setVisibility(bottomBusy?View.GONE:View.VISIBLE);}
         routeEndpoints.setText("◉  "+(Store.originChosen?label(Store.start):getString(R.string.start_point_choose))
                 +(Store.viaPoints.isEmpty()?"":"\n•  "+getString(R.string.route_waypoint_count,Store.viaPoints.size()))
                 +"\n⚑  "+(Store.destinationChosen?label(Store.end):getString(R.string.destination_choose)));
@@ -342,10 +365,10 @@ public final class MainActivity extends Activity {
     }
     private String profileName(){String raw=getSharedPreferences("settings",0).getString("vehicle_profiles_json","");String active=getSharedPreferences("settings",0).getString("vehicle_active_id","");String key=raw+active;if(!key.equals(cachedProfiles)){cachedProfiles=key;cachedProfileName=getString(R.string.profile_name_fallback);try{org.json.JSONArray a=new org.json.JSONArray(raw);for(int i=0;i<a.length();i++){org.json.JSONObject p=a.getJSONObject(i);if(p.optString("id").equals(active))cachedProfileName=p.optString("name",getString(R.string.profile_name_fallback));}}catch(org.json.JSONException ignored){}}return cachedProfileName;}
     private List<RouteSection> notices(){if(noticeRoute!=Store.route||noticeTruck!=Store.truck||noticeSections==null){noticeRoute=Store.route;noticeTruck=Store.truck;noticeSections=Store.route==null?Collections.emptyList():RouteSection.of(Store.route.edges,Store.truck);}return noticeSections;}
-    private void browsingStarted(){locationFollowRequested=false;autoLocated=true;browseAway=true;browseDeadline=0;recenter.reset();recenter.setVisibility(View.VISIBLE);}
-    private void browsingIdle(){if(!browseAway||previewPoint!=null)return;browseDeadline=SystemClock.elapsedRealtime()+30000;recenter.start(browseDeadline);}
+    private void browsingStarted(){locationFollowRequested=false;autoLocated=true;browseAway=true;browseDeadline=0;recenter.reset();if(previewPoint==null&&(Store.navigating||simulating||Store.route!=null||freshPosition()))recenter.setVisibility(View.VISIBLE);}
+    private void browsingIdle(){if(!browseAway||previewPoint!=null)return;if(!(Store.navigating||simulating||Store.route!=null||freshPosition()))return;browseDeadline=SystemClock.elapsedRealtime()+30000;recenter.start(browseDeadline);}
     private boolean freshPosition(){return Double.isFinite(Store.lat)&&Double.isFinite(Store.lon)&&(simulating||Store.fixTime>0&&SystemClock.elapsedRealtime()-Store.fixTime>=0&&SystemClock.elapsedRealtime()-Store.fixTime<15000);}
-    private void tryRecenter(boolean user){if(!hasWindowFocus()||previewPoint!=null)return;if(!map.ready()){browseDeadline=-1;return;}if(!freshPosition()){recenter.waiting();browseDeadline=-1;if(user){resumeTracking();Toast.makeText(this,R.string.status_waiting_fresh_gps_location,Toast.LENGTH_SHORT).show();}return;}browseAway=false;browseDeadline=0;recenter.stop();recenter.setVisibility(View.GONE);map.locate(Store.lat,Store.lon);updateMapControls();}
+    private void tryRecenter(boolean user){if(!hasWindowFocus())return;if(!user&&previewPoint!=null)return;if(!map.ready()){browseDeadline=-1;return;}if(!freshPosition()){if(user&&Store.route!=null){previewPoint=null;map.clearSearchPoint();browseAway=false;browseDeadline=0;recenter.stop();recenter.setVisibility(View.GONE);map.fitRoute(Store.route);refresh();return;}recenter.waiting();browseDeadline=-1;if(user){resumeTracking();Toast.makeText(this,R.string.status_waiting_fresh_gps_location,Toast.LENGTH_SHORT).show();}return;}previewPoint=null;map.clearSearchPoint();browseAway=false;browseDeadline=0;recenter.stop();recenter.setVisibility(View.GONE);map.locate(Store.lat,Store.lon);updateMapControls();refresh();}
     public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&resumed&&browseAway&&previewPoint==null){if(browseDeadline==-1)tryRecenter(false);else if(browseDeadline<=SystemClock.elapsedRealtime())browsingIdle();}}
     private void saveEndpoints(){Store.saveEndpoints(this);}
     private void selectedPoint(int node,boolean starting){
@@ -549,11 +572,9 @@ public final class MainActivity extends Activity {
     }
     boolean canChangeMap(){if(busy||Store.installing){Toast.makeText(this,R.string.route_wait_for_load,Toast.LENGTH_SHORT).show();return false;}if(Store.navigating||simulating){error(R.string.route_stop_before_change);return false;}return true;}
     private boolean editable(){if(busy||Store.installing){Toast.makeText(this,R.string.route_wait_for_load,Toast.LENGTH_SHORT).show();return false;}if(Store.navigating||simulating){error(R.string.route_stop_before_change);return false;}if(Store.graph==null){mapsDialog();return false;}return true;}
-    private void choosePoint(int node){new AlertDialog.Builder(this).setTitle(label(node)).setItems(new String[]{getString(R.string.route_set_destination),getString(R.string.route_set_start),getString(R.string.route_save_favourite)},(d,i)->{if(i==2){saveFavourite(node);return;}selectedPoint(node,i==1);}).show();}
+    private void choosePoint(int node){if(Store.graph==null||node<0||node>=Store.graph.nodes.length)return;previewPlace(Store.graph.nodes[node]);}
     private void search(boolean starting){
         if(!editable())return;
-        // Pack v3 active: federated search queries every installed country's FTS5 database at once.
-        if(Store.federatedSearch!=null&&Store.graph!=null){runFederatedSearchPrompt(starting);return;}
         journeyUi.search(starting?1:0);
     }
     /** Federated multi-country search prompt: exact coordinates, free text and truck POI categories. */
