@@ -11,6 +11,7 @@
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#000000</item>
+        <item name="android:alertDialogTheme">@style/EuroRigAlertDialogDark</item>
     </style>
     <style name="AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
@@ -23,5 +24,20 @@
         <item name="android:statusBarColor">#FFF9F0</item>
         <item name="android:navigationBarColor">#FFF9F0</item>
         <item name="android:windowBackground">#FFF9F0</item>
+        <item name="android:alertDialogTheme">@style/EuroRigAlertDialogLight</item>
+    </style>
+    <style name="EuroRigAlertDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E89045</item>
+        <item name="android:colorBackground">#211C17</item>
+        <item name="android:windowBackground">@drawable/dialog_oled_bg</item>
+        <item name="android:textColorPrimary">#F6EFE5</item>
+        <item name="android:textColorSecondary">#C0AF9B</item>
+    </style>
+    <style name="EuroRigAlertDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#9C3708</item>
+        <item name="android:colorBackground">#FFFCF5</item>
+        <item name="android:windowBackground">@drawable/dialog_light_bg</item>
+        <item name="android:textColorPrimary">#2C2118</item>
+        <item name="android:textColorSecondary">#6B5948</item>
     </style>
 </resources>

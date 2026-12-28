@@ -14,7 +14,7 @@ final class LaneGuidanceView extends View {
         setVisibility(event==null?GONE:VISIBLE);if(event==null)return;
         String lane=event.recommendedNumber()>0?getContext().getString(R.string.navigation_lane_prepare,event.recommendedNumber()):getContext().getString(event.lanes.isEmpty()?R.string.navigation_lane_unmapped:R.string.navigation_lane_no_permitted);
         setContentDescription(getContext().getString(R.string.navigation_lane_upcoming,kindLabel(event.kind),prefs.distance(Math.max(0,event.metres-progress)))+". "+lane+(event.futureNumber()>0?getContext().getString(R.string.navigation_lane_becomes,event.futureNumber()):"")+". "+event.label+". "+getContext().getString(R.string.navigation_lane_schematic));
-        int desired=Math.round((mode==2&&!event.lanes.isEmpty()?186:124)*density);if(getLayoutParams()!=null&&getLayoutParams().height!=desired){getLayoutParams().height=desired;requestLayout();}invalidate();
+        int desired=Math.round((event.lanes.isEmpty()?88:mode==2?186:124)*density);if(getLayoutParams()!=null&&getLayoutParams().height!=desired){getLayoutParams().height=desired;requestLayout();}invalidate();
     }
     protected void onDraw(Canvas canvas){
         super.onDraw(canvas);if(event==null)return;float w=getWidth(),h=getHeight(),s=density;int ink=dark?0xfff6efe5:0xff2c2118,accent=dark?0xffe89045:0xff9c3708;

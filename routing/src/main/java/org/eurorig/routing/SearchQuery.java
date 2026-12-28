@@ -103,8 +103,9 @@ public final class SearchQuery {
                         || !kept.category.equals(hit.category)) continue;
                 double distance = Geo.distance(kept.lat, kept.lon, hit.lat, hit.lon);
                 if (distance > 150.0) continue;
-                // Keep the stronger record: higher rank wins, then better (lower) score.
-                if (hit.rank > kept.rank || (hit.rank == kept.rank && hit.score < kept.score)) {
+                // Keep the stronger record: higher rank wins, then better (lower) score, then country-specific over [EU].
+                if (hit.rank > kept.rank || (hit.rank == kept.rank && (hit.score < kept.score
+                        || (hit.score == kept.score && "EU".equalsIgnoreCase(kept.country) && !"EU".equalsIgnoreCase(hit.country))))) {
                     unique.set(i, hit);
                 }
                 merged = true;
