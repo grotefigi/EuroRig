@@ -102,8 +102,8 @@ final class RoadMapView extends FrameLayout {
     private List<ParkingOverlay.Row> parkingRows=java.util.Collections.emptyList();
     Runnable cameraChanged,userGesture,userIdle;
     private boolean gesturing;
-    private android.view.View searchPin;
-    private double searchLat,searchLon;
+    private android.view.View searchPin,destinationPin;
+    private double searchLat,searchLon,destLat=Double.NaN,destLon=Double.NaN;
     RoadMapView(Context context) {
         super(context);
         night=context.getSharedPreferences("settings",0).getBoolean("dark_mode",true);
@@ -161,7 +161,7 @@ final class RoadMapView extends FrameLayout {
             return true;
         });
         map.addOnCameraMoveStartedListener(reason->{if(reason==1){following=false;gesturing=true;if(userGesture!=null)userGesture.run();if(cameraChanged!=null)cameraChanged.run();}});
-        map.addOnCameraMoveListener(this::positionVehicle);map.addOnCameraMoveListener(this::positionSearchPin);
+        map.addOnCameraMoveListener(this::positionVehicle);map.addOnCameraMoveListener(this::positionSearchPin);map.addOnCameraMoveListener(this::positionDestinationPin);
         map.addOnCameraMoveListener(this::positionRelocation);
         map.addOnCameraIdleListener(()->{
             if (map==null) return;
@@ -173,6 +173,7 @@ final class RoadMapView extends FrameLayout {
             refreshRestrictions();
             refreshBase();
             positionVehicle();
+            positionDestinationPin();
             positionRelocation();
             if (cameraChanged!=null) cameraChanged.run();
         });
@@ -317,6 +318,11 @@ final class RoadMapView extends FrameLayout {
         for (int cls=0;cls<features.length;cls++)
             applyRouteLayer(ROUTE_SOURCES[cls],features[cls],ROUTE_COLOURS[cls],7f,"route-casing-line");
         if(labels!=null)labels.bringToFront();
+        if(route!=null&&!route.edges.isEmpty()&&!arrival){
+            Graph.Edge last=route.edges.get(route.edges.size()-1);
+            Graph.Node end=route.graph.nodes[last.to];
+            showDestinationPin(end.lat,end.lon);
+        }else clearDestinationPin();
         int[] counts=new int[4];double[] metres=new double[4];
         for (RouteSection section:sections){counts[section.cls]++;metres[section.cls]+=section.metres;}
         android.util.Log.i("Route",String.format(java.util.Locale.ROOT,
@@ -324,7 +330,7 @@ final class RoadMapView extends FrameLayout {
                 counts[0],metres[0],counts[1],metres[1],counts[2],metres[2],counts[3],metres[3]));
     }
     /** Drop the painted route: the vehicle profile or the plan changed. */
-    void clearRoute() { if (route==null) { clearRelocation(); return; } route=null; clearRelocation(); drawRoute(); }
+    void clearRoute() { clearDestinationPin(); if (route==null) { clearRelocation(); return; } route=null; clearRelocation(); drawRoute(); }
     /** Replace or create one route source and its line layer, keeping the stacking order. */
     private void applyRouteLayer(String name,List<Feature> features,String colour,float width,String below) {
         FeatureCollection collection=FeatureCollection.fromFeatures(features.toArray(new Feature[0]));
@@ -497,6 +503,14 @@ final class RoadMapView extends FrameLayout {
     }
     void clearSearchPoint(){if(searchPin!=null)removeView(searchPin);searchPin=null;}
     private void positionSearchPin(){if(searchPin==null||map==null)return;PointF p=map.getProjection().toScreenLocation(new LatLng(searchLat,searchLon));searchPin.setX(p.x-searchPin.getWidth()/2f);searchPin.setY(p.y-searchPin.getHeight()+dp(4));}
+    private void showDestinationPin(double lat,double lon){
+        if(destinationPin!=null&&Math.abs(destLat-lat)<1e-6&&Math.abs(destLon-lon)<1e-6){post(this::positionDestinationPin);return;}
+        clearDestinationPin();destLat=lat;destLon=lon;
+        destinationPin=new PlacePinView(getContext());addView(destinationPin,new FrameLayout.LayoutParams(dp(44),dp(58)));
+        post(this::positionDestinationPin);
+    }
+    private void clearDestinationPin(){if(destinationPin!=null)removeView(destinationPin);destinationPin=null;destLat=Double.NaN;destLon=Double.NaN;}
+    private void positionDestinationPin(){if(destinationPin==null||map==null||!Double.isFinite(destLat))return;PointF p=map.getProjection().toScreenLocation(new LatLng(destLat,destLon));destinationPin.setX(p.x-destinationPin.getWidth()/2f);destinationPin.setY(p.y-destinationPin.getHeight()+dp(3));}
     void showPoint(double lat,double lon) {
         following=false;
         if (map!=null) map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat,lon),15.0),700);

@@ -2,7 +2,7 @@
   "version": 2,
   "scope": "all-europe-excluding-russia",
   "corridor_proof": "romania-hungary-austria",
-  "worker_model": "qwen4-creejee",
+  "worker_model": "muse-glimmer-1.5",
   "tasks": [
     {
       "id": "T0.1",
